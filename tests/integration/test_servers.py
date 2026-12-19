@@ -15,19 +15,18 @@ from app.services.reminders import (
 
 
 @pytest.mark.parametrize(
-    ("server", "hour", "msk"),
+    ("server", "hour"),
     [
-        ("Europe", 3, "06:00"),
-        ("America", 9, "12:00"),
-        ("Asia", 20, "23:00"),
-        ("TW, HK, MO", 20, "23:00"),
+        ("Europe", 3),
+        ("America", 9),
+        ("Asia", 20),
+        ("TW, HK, MO", 20),
     ],
 )
-def test_reset_by_region(server, hour, msk):
+def test_reset_by_region(server, hour):
     stamp = datetime(2026, 1, 1)
     reset = next_reset(stamp, server)
     assert reset.hour == hour
-    assert local(reset, "Europe/Moscow").endswith(msk)
     assert next_due(stamp, 30, server) == datetime(2026, 1, 1, hour - 1, 30)
     assert next_reset(reset, server).day == 2
 

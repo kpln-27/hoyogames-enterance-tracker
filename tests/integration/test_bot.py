@@ -41,7 +41,7 @@ async def test_dialog(service, monkeypatch):
                 bot,
                 Update(update_id=1, **payload),
                 service=service,
-                zone="Europe/Moscow",
+                zone="UTC",
             )
             return send.call_args.args[1].text
 

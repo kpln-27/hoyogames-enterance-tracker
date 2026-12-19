@@ -16,5 +16,5 @@ class Settings(BaseSettings):
     request_timeout_seconds: PositiveInt = 30
     max_concurrent_requests: PositiveInt = 2
     max_profiles_per_user: PositiveInt = 10
-    display_timezone: str = "Europe/Moscow"
+    display_timezone: str = "UTC"
     log_level: str = "INFO"

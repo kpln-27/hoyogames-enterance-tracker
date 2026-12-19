@@ -1,44 +1,48 @@
+**[English](README.md)** | [Русский](README.ru.md)
+
 # HoYoLAB Activity Tracker Bot
 
-Асинхронный Telegram-бот для подписок на профили Genshin Impact. Интерфейс работает в личных чатах через long polling.
+A Telegram bot for Genshin Impact profile subscriptions and daily reset reminders. It uses long polling and works in private chats. The bot, installer, and administration menu currently use Russian.
 
-**Состояние источника на 19.12.2026**. В гостевом режиме игровая карточка ответила `10001 / Please login`. Battle Chronicle открыл форму входа. Сейчас можно управлять подписками, но получить активные дни реального игрока и определить его активность не удалось. /add сохраняет непроверенную ссылку. /check показывает SOURCE_UNAVAILABLE по-русски. История остаётся пустой до появления проверяемых данных. Авторизации HoYoLAB и демонстрационных данных в приложении нет.
+**HoYoLAB access as of December 19, 2026.** The game record card returned `10001 / Please login` to a guest, and Battle Chronicle displayed a login form. You can manage subscriptions and receive reminders, but the bot cannot currently retrieve a player's active-day count or determine daily activity. `/add` saves an unverified reference. `/check` reports `SOURCE_UNAVAILABLE` in Russian. History stays empty until the bot can collect verified observations. The app uses no HoYoLAB credentials or simulated production data.
 
-Подробности и источники приведены в [исследовании](docs/RESEARCH.md). Устройство приложения и правила интерпретации описаны в [архитектуре](docs/ARCHITECTURE.md).
+See the [research notes](docs/RESEARCH.md) for the findings and sources and the [architecture guide](docs/ARCHITECTURE.md) for how the bot interprets observations. Both documents are in Russian.
 
-## Быстрая установка на Ubuntu
+## Quick start on Ubuntu
 
-Поддерживается Ubuntu 24.04 и новее с systemd. Нужны sudo, интернет и токен от [@BotFather](https://t.me/BotFather). Отправьте ему /newbot и выполните подсказки. Остановите другие экземпляры бота с тем же токеном.
+Use Ubuntu 24.04 or later with systemd, sudo access, and an internet connection. Send `/newbot` to [@BotFather](https://t.me/BotFather) and follow the prompts to obtain a Telegram bot token. Stop any other instance using the same token.
 
-Перенесите каталог проекта на сервер и откройте его в терминале. Выполните одну команду
+Copy the project to the server, open the project directory in a terminal, and run
 
 ```bash
 sudo bash install.sh
 ```
 
-Если вы перенесли готовый архив hoyolab-tracker.tar.gz, вместо этого выполните в папке с архивом
+If you have the packaged archive, run this command from the directory containing it instead.
 
 ```bash
 tar -xzf hoyolab-tracker.tar.gz && cd hoyolab-tracker && sudo bash install.sh
 ```
 
-После запроса пароля sudo дождитесь приглашения для API-токена Telegram. Вставьте токен и нажмите Enter. Ввод скрыт. Скрипт установит Python и зависимости, проверит токен через getMe, создаст службу systemd с автоматическим запуском при загрузке и перезапуском при сбое. Миграции выполняются перед стартом. Отдельно создавать .env и устанавливать Docker не требуется.
+Enter your sudo password if prompted. When the installer asks for the Telegram API token, paste it and press Enter. The terminal hides your input. The installer sets up Python and dependencies, verifies the token through `getMe`, and configures a systemd service that starts at boot and restarts on failure. Migrations run before startup. This installation requires neither Docker nor a manually created `.env` file.
 
-Откройте своего бота в Telegram и отправьте /start. Если ответа нет, проверьте состояние и журнал
+Send `/start` to your bot in Telegram. If it does not respond, check the service and its logs.
 
 ```bash
 sudo systemctl status hoyolab-tracker
 sudo journalctl -u hoyolab-tracker -n 50 --no-pager
 ```
 
-|Задача|Команда|
+| Task | Command |
 |---|---|
-|Перезапустить| `sudo systemctl restart hoyolab-tracker` |
-|Остановить и убрать автозапуск| `sudo systemctl disable --now hoyolab-tracker` |
-|Вернуть автозапуск и запустить| `sudo systemctl enable --now hoyolab-tracker` |
-|Обновить приложение или сменить токен| В каталоге новой версии повторите `sudo bash install.sh`. Enter оставляет прежний токен. |
+| Restart | `sudo systemctl restart hoyolab-tracker` |
+| Stop and disable startup at boot | `sudo systemctl disable --now hoyolab-tracker` |
+| Enable startup at boot and start now | `sudo systemctl enable --now hoyolab-tracker` |
+| Update the application | Run `sudo bash install.sh` from the updated project directory. Press Enter to keep the current token. |
 
-Приложение установлено в /opt/hoyolab-tracker. Токен хранится в /etc/hoyolab-tracker.env с правами 0600. Не публикуйте его. База находится в /var/lib/hoyolab-tracker/tracker.db. Установка systemd создаёт отдельную базу, существующие локальные и Docker-базы автоматически не импортируются. Для резервного копирования остановите службу, скопируйте базу и снова запустите службу
+The installer places the application in `/opt/hoyolab-tracker` and stores the token in `/etc/hoyolab-tracker.env` with permissions `0600`. Keep that file private. The systemd service uses its own database at `/var/lib/hoyolab-tracker/tracker.db`. It does not import existing local or Docker databases automatically.
+
+To back up the systemd database, stop the service, copy the file, and restart the service.
 
 ```bash
 sudo systemctl stop hoyolab-tracker
@@ -46,73 +50,83 @@ sudo install -m 600 /var/lib/hoyolab-tracker/tracker.db "/root/tracker-$(date +%
 sudo systemctl start hoyolab-tracker
 ```
 
-## Управление на Ubuntu
+## Administration on Ubuntu
 
-После установки откройте меню из любого каталога на сервере
+Open the administration menu from any directory on the server.
 
 ```bash
 sudo hoyoctl
 ```
 
-Если проект установлен до появления меню, один раз выполните `sudo bash install.sh` из обновлённого каталога. Нажмите Enter для сохранения прежнего токена. Повторная установка включает автозапуск и запускает службу.
+If your installation predates the menu, run `sudo bash install.sh` once from the updated directory. Press Enter to keep your token. Reinstalling enables startup at boot and starts the service.
 
-|Пункт|Действие|
+| Option | Action |
 |---|---|
-|1 / 2 / 3|Запустить, остановить или перезапустить службу|
-|4 / 5|Включить или отключить автозапуск при загрузке Ubuntu|
-|6|Ввести новый токен скрыто и проверить его через Telegram|
-|7|Ограничить доступ по Telegram ID или открыть всем|
-|8|Посмотреть последние 30 записей журнала|
-|0|Выйти из меню|
+| 1 / 2 / 3 | Start, stop, or restart the service |
+| 4 / 5 | Enable or disable startup at boot |
+| 6 | Enter a new token privately and verify it with Telegram |
+| 7 | Restrict access by Telegram ID or open access to everyone |
+| 8 | Show the last 30 log entries |
+| 0 | Exit |
 
-Чтобы выключить бота и после перезагрузки, выберите сначала 2, затем 5. При смене токена или доступа работающая служба перезапустится. Остановленная останется выключенной.
+To keep the bot off after a reboot, select 2 and then 5. Changing the token or access settings restarts a running service. A stopped service stays stopped.
 
-### Доступ только для выбранных пользователей
+### Restrict access to selected users
 
-По умолчанию доступны все личные чаты. Попросите каждого пользователя отправить боту /id и сообщить вам числовой Telegram ID. Откройте пункт 7 → 1, укажите полный список через пробел или запятую, включая себя, и подтвердите словом «да». Например, `123456789, 987654321`. При изменении списка снова укажите **все** разрешённые ID. Пункт 7 → 2 открывает доступ всем.
+By default, anyone can use the bot in a private chat. Ask each user to send `/id` to the bot and share their numeric Telegram ID with you. Choose **7 → 1**, enter the full list of IDs separated by spaces or commas, and include your own ID. For example, enter `123456789, 987654321`. Confirm by typing the Russian word for yes shown in the prompt. Each update replaces the **entire list**. Choose **7 → 2** to reopen access to everyone.
 
-Пользователи вне списка смогут узнать только свой ID. Их подписки и напоминания сохранятся, отправка уведомлений им приостановится. Фоновая проверка профиля продолжится, если на него подписан хотя бы один разрешённый пользователь. Администрирование доступно только из консоли сервера с правами root.
+Users outside the list can still retrieve their own ID. The bot keeps their subscriptions and reminder settings but suspends notifications. A profile remains eligible for background checks if at least one permitted user subscribes to it. Only administrators with root access to the server can use the management menu.
 
-Для ручного запуска и Docker задайте `ALLOWED_TELEGRAM_IDS=[123456789,987654321]` в .env и перезапустите приложение или пересоздайте контейнер. Пустой список `[]` закрывает доступ всем. Для открытого режима удалите строку.
+For manual or Docker installations, set `ALLOWED_TELEGRAM_IDS=[123456789,987654321]` in `.env`, then restart the app or recreate the container. An empty list `[]` restricts everyone to ID lookup. Remove the setting to allow all users.
 
-## Ежедневные напоминания
+## Daily reset reminders
 
-Откройте /server и выберите игровой сервер. По умолчанию используется Europe. Сброс происходит в 04:00 по серверу. При смене региона сохраняется интервал предупреждения, ближайшая отправка пересчитывается. Выбор влияет только на напоминания. Сервер игрового профиля определяется по статистике отдельно.
+Use `/server` to choose a game server. The default is Europe. Each server resets at **04:00 server time**. Changing regions preserves your reminder lead time and recalculates the next delivery. This choice applies only to reminders. A tracked profile's server must come from its game statistics.
 
-|Сервер|Часовой пояс|Сброс в UTC|Сброс по МСК|Полночь сервера по МСК|
-|---|---|---|---|---|
-|Europe|UTC+1|03:00|06:00|02:00|
-|Asia|UTC+8|20:00|23:00|19:00|
-|TW, HK, MO|UTC+8|20:00|23:00|19:00|
-|America|UTC−5|09:00|12:00|08:00|
+| Server | Fixed offset | Reset in UTC |
+|---|---|---|
+| Europe | UTC+1 | 03:00 |
+| Asia | UTC+8 | 20:00 the previous day |
+| TW, HK, MO | UTC+8 | 20:00 the previous day |
+| America | UTC−5 | 09:00 |
 
-Для отображения времени в своей стране используйте /timezone и кнопки или укажите зону IANA командой `/timezone Asia/Tokyo` либо `/timezone America/New_York`. Сезонные изменения местного времени учитываются автоматически. Без личной настройки используется DISPLAY_TIMEZONE.
+Use `/timezone` to select your local time zone or supply an IANA name such as `/timezone Asia/Tokyo` or `/timezone America/New_York`. Local times automatically reflect daylight saving changes. Without a personal setting, the bot uses `DISPLAY_TIMEZONE`, which defaults to UTC.
 
-В личном чате откройте /notify или нажмите «🔔 Напоминания о сбросе». Выберите 15, 30, 60 или 120 минут до сброса либо «Указать время». Введите время выбранного сервера, например `03:30` за 30 минут до сброса. Время после 04:00 относится к следующему сбросу. Команда `/notify 03:30` также задаёт расписание, `/notify off` его отключает.
+Open `/notify` in a private chat. Choose 15, 30, 60, or 120 minutes before reset, or enter a custom time in the selected server's time zone. For example, `/notify 03:30` schedules a reminder 30 minutes before reset. Times after 04:00 apply to the following reset. Use `/notify off` to disable reminders.
 
-У каждого пользователя своё расписание, изначально выключенное. Напоминание работает без профиля и приходит независимо от того, заходили ли вы в игру. Настройки сохраняются при перезагрузке. При задержке от пяти минут или после сброса пропущенное сообщение за этот день не отправляется.
+Reminders are off by default. Each user has a separate schedule that survives restarts. Reminders work without a profile and arrive regardless of game activity. The bot skips a missed reminder if it is at least five minutes late or the reset has already occurred.
 
-## Подготовка для Docker или ручного запуска
+## Configuration for Docker or manual installation
 
-1. В Telegram откройте [@BotFather](https://t.me/BotFather), отправьте /newbot, задайте имя и уникальный username с окончанием bot.
-2. Скопируйте .env.example в .env в корне проекта. В PowerShell используйте `Copy-Item .env.example .env`, в Linux — `cp .env.example .env`.
-3. Впишите полученный токен в BOT_TOKEN. Не публикуйте файл. Другие секреты не нужны. Для одного токена запускайте один экземпляр без активного webhook.
-4. Остальные параметры можно оставить по умолчанию. CHECK_INTERVAL_MINUTES задаёт период планировщика, CACHE_TTL_SECONDS — срок кеша, REQUEST_TIMEOUT_SECONDS — тайм-аут одной проверки, MAX_CONCURRENT_REQUESTS — параллелизм, MAX_PROFILES_PER_USER — лимит подписок. DISPLAY_TIMEZONE принимает имя зоны IANA и влияет только на отображение. LOG_LEVEL задаёт уровень журналирования.
+1. Open [@BotFather](https://t.me/BotFather), send `/newbot`, and choose a name and a unique username ending in `bot`.
+2. Copy `.env.example` to `.env` in the project root. Use `cp .env.example .env` on Linux or `Copy-Item .env.example .env` in PowerShell.
+3. Set `BOT_TOKEN` to the token you received. Keep the file private. No other secrets are required. Run one instance per token and make sure no webhook is active.
+4. Keep the remaining defaults or adjust the settings below.
+
+| Setting | Purpose |
+|---|---|
+| `CHECK_INTERVAL_MINUTES` | Interval between scheduled checks |
+| `CACHE_TTL_SECONDS` | Cache lifetime |
+| `REQUEST_TIMEOUT_SECONDS` | Timeout for a single check |
+| `MAX_CONCURRENT_REQUESTS` | Maximum simultaneous checks |
+| `MAX_PROFILES_PER_USER` | Subscription limit per user |
+| `DISPLAY_TIMEZONE` | Default IANA time zone for display only |
+| `LOG_LEVEL` | Logging verbosity |
 
 ## Docker Compose
 
-Из каталога с .env выполните
+Run these commands from the directory containing `.env`.
 
 ```sh
 docker compose up -d --build
 docker compose logs -f bot
 ```
 
-Контейнер применяет миграции при старте. При стандартном DATABASE_URL файл SQLite находится в именованном томе tracker-data. Для остановки используйте `docker compose down`. Ключ -v уничтожает том. Настроен автоматический перезапуск unless-stopped. Входящие порты не нужны.
+The container runs migrations on startup. With the default `DATABASE_URL`, SQLite stores its database in the named volume `tracker-data`. Use `docker compose down` to stop the stack. **Adding `-v` deletes the volume.** The restart policy is `unless-stopped`. No inbound ports are required.
 
-## Локальный запуск
+## Local development
 
-Нужны Python 3.12+ и pip. Создайте окружение командой `python -m venv .venv`. Активируйте его через `.venv\Scripts\Activate.ps1` в PowerShell или `. .venv/bin/activate` в Linux. Запускайте команды из корня проекта.
+Install Python 3.12 or later and pip. From the project root, create a virtual environment with `python -m venv .venv`. Activate it with `. .venv/bin/activate` on Linux or `.venv\Scripts\Activate.ps1` in PowerShell. Ensure the `data` directory exists before creating a database.
 
 ```sh
 python -m pip install -e ".[test]"
@@ -121,26 +135,26 @@ alembic current
 python -m app.main
 ```
 
-Логи выводятся в консоль. Остановка через Ctrl+C. После обновления перед запуском снова выполните `alembic upgrade head`. Для новой базы каталог data должен существовать.
+Logs appear in the terminal. Press Ctrl+C to stop the bot. After updating, run `alembic upgrade head` again before starting the application.
 
-## Команды
+## Telegram commands
 
-|Команда|Действие|
+| Command | Action |
 |---|---|
-|/start, /help|Меню, ограничения и справка|
-|/notify|Настройка напоминания о сбросе|
-|/server|Выбор сервера|
-|/timezone|Личный часовой пояс|
-|/id|Показать свой Telegram ID|
-|/add|Вставьте https://www.hoyolab.com/accountCenter/postList?id=103047195 или ID HoYoLAB. Число всегда трактуется как ID HoYoLAB, даже если совпадает по формату с UID игры.|
-|/list|Список ваших подписок и кнопки|
-|/check 1|Проверка по внутреннему номеру из /list|
-|/history 1 30|История за 30 игровых суток, по умолчанию 7|
-|/remove 1|Запрос подтверждения удаления|
+| `/start`, `/help` | Open the menu or read the help and limitations |
+| `/notify` | Configure daily reset reminders |
+| `/server` | Choose a server for reminders |
+| `/timezone` | Set your display time zone |
+| `/id` | Show your Telegram ID |
+| `/add` | Submit a [HoYoLAB profile URL](https://www.hoyolab.com/accountCenter/postList?id=103047195) or a numeric HoYoLAB ID. The bot always interprets a number as a HoYoLAB ID, even if it resembles a game UID. |
+| `/list` | List your subscriptions and available actions |
+| `/check 1` | Check subscription number 1 from `/list` |
+| `/history 1 30` | Show 30 game days of history for subscription 1. The default is 7 days. |
+| `/remove 1` | Ask for confirmation before removing subscription 1 |
 
-Без номера бот предложит выбор. Подписки разных пользователей изолированы. После удаления последней подписки профиль и связанная история удаляются.
+Omit the subscription number to select a profile from the menu. Users can access only their own subscriptions. Removing the last subscription deletes the profile and its history.
 
-## Проверки
+## Tests and diagnostics
 
 ```sh
 python -m pytest -q
@@ -149,7 +163,7 @@ ruff format --check .
 alembic check
 ```
 
-Тесты используют временные файлы SQLite, имитацию провайдера и Telegram. Для отдельной ручной диагностики нужны сеть и Chromium. На Linux установите системные библиотеки Chromium при необходимости.
+Tests use temporary SQLite databases and mock both the provider and Telegram. The separate live diagnostic requires internet access and Chromium. Install Chromium's system libraries on Linux if needed.
 
 ```sh
 python -m pip install -e ".[probe]"
@@ -157,11 +171,11 @@ python -m playwright install chromium
 python scripts/probe_hoyolab.py 103047195
 ```
 
-Скрипт делает анонимный GET и открывает публичные страницы. Не запускайте его циклически. После изменения ответа нужна повторная проверка структуры. Изменение кода ответа само по себе не включает сбор.
+The script makes an anonymous GET request and opens public pages. Do not run it in a loop. If the response changes, verify the new structure before enabling collection. A different response code alone does not enable it.
 
-## Резервная копия
+## Database backups
 
-Для стандартного пути остановите приложение и выберите новое имя файла копии. В Docker выполните
+For Docker with the default database path, choose an unused backup filename and run
 
 ```sh
 docker compose stop bot
@@ -169,10 +183,10 @@ docker compose cp bot:/opt/tracker/data/tracker.db ./tracker-backup.db
 docker compose start bot
 ```
 
-Локально после штатной остановки скопируйте data/tracker.db. Проверьте копию командой
+For a local installation, shut down the app cleanly and copy `data/tracker.db`. To verify the copy, run
 
 ```sh
 python -c "import sqlite3; print(sqlite3.connect('file:tracker-backup.db?mode=ro', uri=True).execute('PRAGMA integrity_check').fetchone())"
 ```
 
-Ожидаемый результат — ('ok',). Храните копию с ограниченным доступом, она содержит Telegram ID и подписки.
+The expected result is `('ok',)`. Restrict access to backups because they contain Telegram IDs and subscriptions.

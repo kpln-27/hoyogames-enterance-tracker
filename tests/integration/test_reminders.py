@@ -30,13 +30,13 @@ async def test_delivery(service, monkeypatch):
     monkeypatch.setattr(jobs, "now", lambda: due)
     await reminders.configure(s, 7, 30, due)
     await reminders.configure(s, 8, 31, due - timedelta(minutes=1))
-    await settings(s, 8, "Europe/Moscow", 0)
+    await settings(s, 8, "UTC", 0)
     await reminders.configure(s, 9, 40, due - timedelta(minutes=10))
     await jobs.deliver(service.collector, bot)
     await jobs.deliver(service.collector, bot)
     bot.send_message.assert_awaited_once()
     tid, text = bot.send_message.call_args.args
-    assert tid == 7 and "06:00" in text
+    assert tid == 7 and "03:00 (UTC)" in text
     assert (await reminders.get(s, 7)).due_at == due + timedelta(days=1)
     assert (await reminders.get(s, 9)).due_at > due
     assert await reminders.get(s, 8) is None

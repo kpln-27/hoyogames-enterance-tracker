@@ -23,7 +23,7 @@ async def test_share(service):
     pid = a[0].id
     assert pid == b[0].id and service.collector.provider.calls == 1
     assert a[2][0][1].status == S.INSUFFICIENT_DATA
-    assert "&lt;Alice&gt;" in render(a, "Europe/Moscow")
+    assert "&lt;Alice&gt;" in render(a, "UTC")
     with pytest.raises(InputError):
         await service.report(3, pid)
     with pytest.raises(InputError):

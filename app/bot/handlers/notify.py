@@ -39,7 +39,6 @@ async def timezone_menu(message, tid, service, args, zone):
                     (name, "timezone:" + name)
                     for name in (
                         "UTC",
-                        "Europe/Moscow",
                         "Europe/Berlin",
                         "Asia/Tokyo",
                         "Asia/Shanghai",
