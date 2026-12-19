@@ -1,6 +1,9 @@
 from datetime import UTC, timedelta
 
-OFFSETS = {"Genshin Impact": {"Europe": 1, "America": -5, "Asia": 8, "TW, HK, MO": 8}}
+from app.core.games import GAMES
+
+SERVER_OFFSETS = {"Europe": 1, "America": -5, "Asia": 8, "TW, HK, MO": 8}
+OFFSETS = {game: SERVER_OFFSETS for game in GAMES.values()}
 
 
 def game_day(game, server, stamp):

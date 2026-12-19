@@ -5,8 +5,9 @@ from datetime import timedelta
 from app.core.enums import Status
 from app.core.exceptions import InputError
 from app.core.game_clock import game_day
+from app.core.games import GAMES
 from app.database.models import Profile, Subscription, now
-from app.database.repositories import profiles, snapshots, subscriptions, users
+from app.database.repositories import games, profiles, snapshots, subscriptions, users
 from app.providers.hoyolab.validators import profile_url
 
 from .activity import Result, evaluate
@@ -18,9 +19,17 @@ class Profiles:
         self.sessions = collector.sessions
         self.write = asyncio.Lock()
 
+    async def visible_games(self, tid):
+        return set(GAMES.values()) - await games.hidden(self.sessions, tid)
+
+    async def show_game(self, tid, key, visible):
+        await games.set_visible(self.sessions, tid, GAMES[key], visible)
+
     async def list(self, tid):
         async with self.sessions() as s:
-            return await subscriptions.owned(s, tid)
+            items = await subscriptions.owned(s, tid)
+        visible = await self.visible_games(tid)
+        return [p for p in items if p.game in visible]
 
     async def get(self, tid, pid):
         for p in await self.list(tid):
@@ -28,8 +37,12 @@ class Profiles:
                 return p
         raise InputError("Subscription not found.")
 
-    async def add(self, tid, ref):
-        info = await self.collector.provider.resolve_profile(ref)
+    async def add(self, tid, ref, key="genshin"):
+        if key not in GAMES:
+            raise InputError("Choose a supported game.")
+        info = await self.collector.provider.resolve_profile(ref, game=GAMES[key])
+        if info.game not in await self.visible_games(tid):
+            raise InputError("Enable this game in Games first.")
         async with self.write, self.sessions.begin() as s:
             items = await subscriptions.owned(s, tid)
             p = await profiles.find(s, info)
@@ -45,13 +58,13 @@ class Profiles:
                         nickname=info.nickname,
                         server=info.server,
                         game_uid=info.game_uid,
-                        availability_status=Status.SOURCE_UNAVAILABLE,
+                        availability_status=Status.INSUFFICIENT_DATA,
                     )
                     s.add(p)
                     await s.flush()
                 s.add(Subscription(user_id=user.id, profile_id=p.id))
             pid = p.id
-        return await self.report(tid, pid, refresh=True)
+        return await self.report(tid, pid)
 
     async def remove(self, tid, pid):
         async with self.write, self.collector.lock(pid), self.sessions.begin() as s:
@@ -95,7 +108,7 @@ class Profiles:
                 if day == today or not entries
                 else entries[-1].collected_at,
                 stale_after=timedelta(
-                    minutes=2 * self.collector.settings.check_interval_minutes
+                    minutes=self.collector.settings.stats_stale_minutes
                 ),
                 max_delay=getattr(self.collector.provider, "max_delay", None),
                 error=errors.get(day)

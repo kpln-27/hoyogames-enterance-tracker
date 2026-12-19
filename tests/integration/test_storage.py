@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC
 
 import pytest
 from sqlalchemy import select
@@ -7,7 +8,7 @@ from app.bot.messages import render
 from app.core.enums import Status as S
 from app.core.exceptions import InputError, SourceError
 from app.database.engine import database
-from app.database.models import CheckLog, Snapshot
+from app.database.models import CheckLog, Snapshot, now
 from app.providers.hoyolab.provider import HoyolabProvider
 from app.scheduler.jobs import sweep
 from app.scheduler.manager import schedule
@@ -21,7 +22,11 @@ async def test_share(service):
         service.add(2, "https://www.hoyolab.com/accountCenter/postList?id=123"),
     )
     pid = a[0].id
-    assert pid == b[0].id and service.collector.provider.calls == 1
+    assert pid == b[0].id and service.collector.provider.calls == 0
+    a, b = await asyncio.gather(
+        service.report(1, pid, refresh=True), service.report(2, pid, refresh=True)
+    )
+    assert service.collector.provider.calls == 1
     assert a[2][0][1].status == S.INSUFFICIENT_DATA
     assert "&lt;Alice&gt;" in render(a, "UTC")
     with pytest.raises(InputError):
@@ -40,6 +45,7 @@ async def test_share(service):
 async def test_restart(service):
     p, _, _ = await service.add(1, "123")
     c = service.collector
+    await service.report(1, p.id, refresh=True)
     engine, sessions = database(c.settings.database_url)
     try:
         restored = Profiles(Collector(sessions, c.provider, c.settings))
@@ -56,7 +62,8 @@ async def test_restart(service):
 )
 async def test_failure(service, status):
     service.collector.provider.error = SourceError(status)
-    p, last, days = await service.add(1, "123")
+    await service.add(1, "123")
+    p, last, days = await service.report(1, 1, refresh=True)
     assert last is None and days[0][1].status == status
     assert p.next_attempt > p.last_checked_at
     async with service.sessions() as s:
@@ -67,10 +74,16 @@ async def test_failure(service, status):
 async def test_scheduler(service):
     c = service.collector
     await service.add(1, "123")
+    await service.report(1, 1, refresh=True)
     c.provider.error = SourceError(code="429", retry_after=200)
     c.settings.cache_ttl_seconds = 1
     await asyncio.sleep(1.05)
+    c.settings.hoyolab_auth_enabled = True
+    c.settings.stats_check_times_utc = "03:10"
     scheduler = schedule(c)
+    assert c.provider.calls == 1
+
+    scheduler.modify_job("stats-03:10", next_run_time=now().replace(tzinfo=UTC))
     try:
         async with asyncio.timeout(5):
             while not c.pause_until:
@@ -87,5 +100,6 @@ async def test_scheduler(service):
 
 async def test_production(service):
     service.collector.provider = HoyolabProvider()
-    p, last, _ = await service.add(1, "123")
+    await service.add(1, "123")
+    p, last, _ = await service.report(1, 1, refresh=True)
     assert last is None and p.availability_status == S.SOURCE_UNAVAILABLE

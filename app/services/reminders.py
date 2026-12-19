@@ -4,13 +4,13 @@ from functools import cache
 from zoneinfo import ZoneInfo, available_timezones
 
 from app.core.exceptions import InputError
-from app.core.game_clock import OFFSETS
+from app.core.game_clock import SERVER_OFFSETS
 from app.core.i18n import tr
 from app.database.models import now
 from app.database.repositories import reminders
 
 RESET = 4
-SERVERS = OFFSETS["Genshin Impact"]
+SERVERS = SERVER_OFFSETS
 
 
 def parse_time(value):

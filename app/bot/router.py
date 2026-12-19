@@ -8,6 +8,7 @@ from app.bot import keyboards as kb
 from app.bot import messages as msg
 from app.bot.handlers.add import add
 from app.bot.handlers.check import check
+from app.bot.handlers.games import games_menu
 from app.bot.handlers.history import history
 from app.bot.handlers.list import choose
 from app.bot.handlers.notify import Notify, notify, server_menu, timezone_menu
@@ -42,17 +43,31 @@ async def route(event, state, service, zone):
             message, tid, service, state, [message.text.strip()], zone, manual=True
         )
     elif await state.get_state() == Add.reference.state:
-        return await add(message, tid, service, state, [message.text], zone)
+        key = (await state.get_data())["game"]
+        return await add(message, tid, service, state, [key, message.text], zone)
     else:
         return await start(message, service, tid)
     await state.clear()
+    if action == "games":
+        return await games_menu(message, tid, service, args)
+    if action in (
+        "list",
+        "add",
+        "check",
+        "history",
+        "remove",
+        "confirm",
+        "uid",
+    ) and not await service.visible_games(tid):
+        return await games_menu(message, tid, service, [])
     if action == "language":
         return await languages(message, tid, service, args)
     if action == "uid":
         return await uid_menu(message, tid, service, state, args if callback else [])
     if action == "identity":
         return await message.answer(
-            tr("Your Telegram ID: <code>{tid}</code>", tid=tid), reply_markup=kb.menu()
+            tr("Your Telegram ID: <code>{tid}</code>", tid=tid),
+            reply_markup=kb.menu(bool(await service.visible_games(tid))),
         )
     if action == "customzone":
         await state.set_state(Add.zone)

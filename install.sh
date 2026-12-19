@@ -29,6 +29,11 @@ echo "Installing Python and dependencies on Ubuntu..."
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-venv ca-certificates git
 install -d -m 0755 "$app"
+install -d -m 0700 /etc/hoyolab-tracker
+if [[ ! -e /etc/hoyolab-tracker/hoyolab.json ]]; then
+    install -m 0600 /dev/null /etc/hoyolab-tracker/hoyolab.json
+    printf '{}\n' > /etc/hoyolab-tracker/hoyolab.json
+fi
 python3 -m venv "$app/venv"
 python="$app/venv/bin/python"
 stage=$(mktemp -d)

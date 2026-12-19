@@ -5,6 +5,7 @@ from weakref import WeakValueDictionary
 
 import httpx
 
+from app.core.batch import current_batch
 from app.core.enums import Status
 from app.core.exceptions import SourceError
 from app.core.game_clock import game_day
@@ -31,6 +32,17 @@ class Collector:
         async with self.lock(pid), self.slots:
             async with self.sessions() as session:
                 p = await profiles.active(session, pid)
+                if p and p.failures and getattr(self.provider, "enabled", False):
+                    reason = await profiles.last_error(session, pid)
+                    if reason in {
+                        "auth_disabled",
+                        "login_required",
+                        "verification_required",
+                        "401",
+                        "403",
+                    }:
+                        p.next_attempt = None
+                        p.last_checked_at = None
             stamp = now()
             if not p or (self.pause_until and stamp < self.pause_until):
                 return
@@ -74,8 +86,9 @@ class Collector:
                 at = data.fetched_at
                 if at.tzinfo:
                     at = at.astimezone(UTC).replace(tzinfo=None)
+                batch = current_batch.get()
                 if (
-                    at < stamp
+                    at < (batch.started if batch else stamp)
                     or at > now()
                     or (p.last_successful_check_at and at <= p.last_successful_check_at)
                 ):
@@ -102,16 +115,20 @@ class Collector:
                         failure.retry_after,
                         min(86400, 60 * 2 ** min(11, p.failures - 1)),
                     )
-                    if failure.code in (
-                        "login_required",
-                        "401",
-                        "403",
-                    ) or failure.status in (
+                    if failure.status in (
                         Status.PROFILE_PRIVATE,
                         Status.PROFILE_NOT_FOUND,
                     ):
                         delay = max(delay, 86400)
                     p.next_attempt = checked + timedelta(seconds=delay)
+                    if failure.code in {
+                        "auth_disabled",
+                        "login_required",
+                        "verification_required",
+                        "401",
+                        "403",
+                    }:
+                        p.next_attempt = None
                     if failure.retry_after or failure.code == "429":
                         self.pause_until = p.next_attempt
                     p.availability_status = failure.status

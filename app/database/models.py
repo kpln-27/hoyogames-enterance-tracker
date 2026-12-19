@@ -22,12 +22,24 @@ class User(Record, Base):
     telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True)
 
 
+class SavedUID(Base):
+    __tablename__ = "saved_uids"
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    game: Mapped[str] = mapped_column(primary_key=True)
+    uid: Mapped[str]
+
+
+class HiddenGame(Base):
+    __tablename__ = "hidden_games"
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    game: Mapped[str] = mapped_column(primary_key=True)
+
+
 class ServerPreference(Base):
     __tablename__ = "server_preferences"
     telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     server: Mapped[str]
     timezone: Mapped[str | None]
-    saved_uid: Mapped[str | None]
     language: Mapped[str | None]
 
 

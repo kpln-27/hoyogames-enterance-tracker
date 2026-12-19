@@ -15,6 +15,13 @@ from pathlib import Path
 from aiogram import Bot
 from aiogram.exceptions import TelegramNotFound, TelegramUnauthorizedError
 
+from app.core.schedule import check_times
+from app.providers.hoyolab.auth import session_secret
+
+SESSION_FILE = Path("/etc/hoyolab-tracker/hoyolab.json")
+AUTH = "HOYOLAB_AUTH_ENABLED"
+TIMES = "STATS_CHECK_TIMES_UTC"
+
 CONFIG = Path("/etc/hoyolab-tracker.env")
 UNIT = "hoyolab-tracker.service"
 ACCESS = "ALLOWED_TELEGRAM_IDS"
@@ -36,16 +43,20 @@ def save(key, value):
     lines = [line for line in lines if not line.startswith(key + "=")]
     if value is not None:
         lines.append(f"{key}={value}")
+    private_write(CONFIG, "\n".join(lines) + "\n")
+
+
+def private_write(destination, content):
     with tempfile.NamedTemporaryFile(
-        mode="w", dir=CONFIG.parent, encoding="utf-8", delete=False
+        mode="w", dir=destination.parent, encoding="utf-8", delete=False
     ) as file:
         path = Path(file.name)
         try:
-            file.write("\n".join(lines) + "\n")
+            file.write(content)
             file.flush()
             os.fsync(file.fileno())
             file.close()
-            os.replace(path, CONFIG)
+            os.replace(path, destination)
         finally:
             path.unlink(missing_ok=True)
 
@@ -240,6 +251,79 @@ def update():
         raise SystemExit(0)
 
 
+def auth_menu():
+    print(
+        frame(
+            "HoYoLAB operator session",
+            [
+                "Use only a dedicated account you own. Avoid your main game account. Never use another person's session.",
+                "Get authorization for automated collection before enabling. Check Telegram access in option 7.",
+                "Only public game statistics are processed. Never share cookies through Telegram.",
+                "1  Configure or replace session",
+                "2  Disable and erase session",
+                "0  Back",
+            ],
+        )
+    )
+    option = input("Choose an option: ").strip()
+    if option == "2":
+        if (
+            input("Disable checks and erase the session? [yes/no] ").strip().lower()
+            != "yes"
+        ):
+            return False
+        save(AUTH, "false")
+        private_write(SESSION_FILE, "{}\n")
+        return True
+    if option != "1":
+        return False
+    if read_value(ACCESS) is None:
+        print(
+            "Warning: Telegram access is open to everyone. All users can use the operator session for public checks."
+        )
+    if (
+        input("I own this session and have permission for automated access [yes/no]: ")
+        .strip()
+        .lower()
+        != "yes"
+    ):
+        return False
+    values = {}
+    for name in ("ltuid_v2", "ltoken_v2", "ltmid_v2"):
+        suffix = " (optional)" if name == "ltmid_v2" else ""
+        value = getpass(f"{name}{suffix} (hidden, press Enter): ").strip()
+        if value:
+            values[name] = value
+    raw = json.dumps(values)
+    try:
+        if session_secret(raw) is None:
+            return False
+    except ValueError:
+        print("Invalid fields. Session unchanged.")
+        return False
+    private_write(SESSION_FILE, raw + "\n")
+    save(AUTH, "true")
+    print(
+        "Session saved locally. No network test performed. Use Update in Telegram to check a profile."
+    )
+    return True
+
+
+def schedule_menu():
+    raw = input(
+        "Daily UTC times, e.g. 02:50,03:10. Type off for manual only or press Enter to cancel: "
+    ).strip()
+    if not raw:
+        return False
+    try:
+        times = check_times("" if raw.lower() == "off" else raw)
+    except ValueError as exc:
+        print(str(exc))
+        return False
+    save(TIMES, ",".join(times) if times else None)
+    return True
+
+
 def menu():
     actions = {"1": "start", "2": "stop", "3": "restart", "4": "enable", "5": "disable"}
     while True:
@@ -251,6 +335,9 @@ def menu():
                     "Start at boot: "
                     + ("Enabled" if status("is-enabled") else "Disabled"),
                     "Access: " + access_label(),
+                    "HoYoLAB: "
+                    + ("Configured" if read_value(AUTH) == "true" else "Off"),
+                    "Statistics (UTC): " + (read_value(TIMES) or "Manual only"),
                     "",
                     "1  Start service",
                     "2  Stop service",
@@ -262,6 +349,8 @@ def menu():
                     "7  Manage access by Telegram ID",
                     "8  View recent logs",
                     "9  Update",
+                    "10 HoYoLAB authentication",
+                    "11 Statistics schedule (UTC)",
                     "",
                     "0  Exit",
                 ],
@@ -279,8 +368,13 @@ def menu():
                 subprocess.run(
                     ["journalctl", "--no-pager", "-u", UNIT, "-n", "30"], check=True
                 )
-            elif option in ("6", "7"):
-                if (change_token if option == "6" else access)():
+            elif option in ("6", "7", "10", "11"):
+                if {
+                    "6": change_token,
+                    "7": access,
+                    "10": auth_menu,
+                    "11": schedule_menu,
+                }[option]():
                     print("Settings saved. Applying changes if the service is running.")
                     control("try-restart")
             else:

@@ -1,11 +1,12 @@
 from app.bot import keyboards as kb
 from app.bot.states import Add
+from app.core.games import GAMES
 from app.core.i18n import language, tr
-from app.services.preferences import change_language, save_uid, uid_for
+from app.services.preferences import change_language, save_uid, saved_uids, uid_for
 
 INTRO = {
-    "en": "<b>Genshin Impact · HoYoLAB Tracker</b>\n\nChoose a server and set a reminder for the daily reset at 04:00 server time.\n\nHoYoLAB currently requires sign-in for statistics. You can save profiles, but activity checks are unavailable.",
-    "ru": "<b>Genshin Impact · HoYoLAB Tracker</b>\n\nВыберите сервер и настройте напоминание о сбросе в 04:00 по серверу.\n\nHoYoLAB требует вход для просмотра статистики. Можно сохранить профиль, но проверить активность пока нельзя.",
+    "en": "<b>HoYoLAB Tracker</b>\n\nChoose a server and set a reminder for the daily reset at 04:00 server time.\n\nUse Games to choose which statistics to display. Never send account credentials here.",
+    "ru": "<b>HoYoLAB Tracker</b>\n\nВыберите сервер и настройте напоминание о сбросе в 04:00 по серверу.\n\nВ разделе «Игры» можно выбрать отображаемую статистику. Не отправляйте сюда данные для входа.",
 }
 HELP = {
     "en": "Use My profiles to select a subscription, then Update to check it. My UID stores a separate personal game ID. Detection time may differ from login time. An unchanged count does not rule out a login. Never send passwords or cookies.",
@@ -16,12 +17,16 @@ HELP = {
 async def start(message, service, tid, help_requested=False):
     lang = language.get()
     text = INTRO[lang]
-    uid = await uid_for(service.sessions, tid)
-    if uid:
-        text += f"\n\nUID: <code>{uid}</code>"
+    uids = await saved_uids(service.sessions, tid)
+    visible = await service.visible_games(tid)
+    if visible:
+        text += "\n\n" + " · ".join(sorted(visible))
+    for key, uid in uids.items():
+        if GAMES.get(key) in visible:
+            text += f"\n{GAMES[key]} UID: <code>{uid}</code>"
     if help_requested:
         text += "\n\n" + HELP[lang]
-    await message.answer(text, reply_markup=kb.menu())
+    await message.answer(text, reply_markup=kb.menu(visible))
 
 
 async def languages(message, tid, service, args):
@@ -40,29 +45,53 @@ async def languages(message, tid, service, args):
 
 
 async def uid_menu(message, tid, service, state, args, value=None):
+    visible = await service.visible_games(tid)
+    key = (
+        (await state.get_data()).get("uid_game")
+        if value is not None
+        else (args[0] if args else None)
+    )
+    if GAMES.get(key) not in visible:
+        return await message.answer(
+            tr("Choose a game for your UID."),
+            reply_markup=kb.buttons(
+                *[
+                    (name, f"uid:{code}")
+                    for code, name in GAMES.items()
+                    if name in visible
+                ],
+                ("Main menu", "start"),
+            ),
+        )
+    args = args[1:]
     if value is not None:
-        await save_uid(service.sessions, tid, value.strip())
+        await save_uid(service.sessions, tid, value.strip(), key)
         await state.clear()
     elif args == ["edit"]:
         await state.set_state(Add.uid)
+        await state.update_data(uid_game=key)
         return await message.answer(
             tr("Enter a 9 or 10 digit game UID."),
-            reply_markup=kb.buttons(("Cancel", "uid")),
+            reply_markup=kb.buttons(("Cancel", f"uid:{key}")),
         )
     elif args == ["forget"]:
         return await message.answer(
             tr("Forget your saved UID?"),
-            reply_markup=kb.buttons(("Yes, remove", "uid:confirm"), ("Cancel", "uid")),
+            reply_markup=kb.buttons(
+                ("Yes, remove", f"uid:{key}:confirm"), ("Cancel", f"uid:{key}")
+            ),
         )
     elif args == ["confirm"]:
-        await save_uid(service.sessions, tid, None)
-    uid = await uid_for(service.sessions, tid)
-    options = [("Change UID" if uid else "Save UID", "uid:edit")]
+        await save_uid(service.sessions, tid, None, key)
+    uid = await uid_for(service.sessions, tid, key)
+    options = [("Change UID" if uid else "Save UID", f"uid:{key}:edit")]
     if uid:
-        options.append(("Forget UID", "uid:forget"))
+        options.append(("Forget UID", f"uid:{key}:forget"))
     text = f"UID: <code>{uid}</code>" if uid else tr("No UID saved.")
     await message.answer(
-        text
+        GAMES[key]
+        + "\n"
+        + text
         + "\n"
         + tr(
             "Personal reference only. HoYoLAB activity cannot be checked by game UID."

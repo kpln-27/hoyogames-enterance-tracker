@@ -41,7 +41,7 @@ async def deliver(collector, bot):
             label = "Daily reset is at 04:00"
             if lang == "ru":
                 label = RU[label]
-            text = f"🔔 Genshin Impact · {server}\n{label} (UTC{SERVERS[server]:+d}) — {local(reset, zone)} ({zone})."
+            text = f"🔔 HoYoLAB · {server}\n{label} (UTC{SERVERS[server]:+d}) — {local(reset, zone)} ({zone})."
             try:
                 await bot.send_message(item.telegram_id, text)
             except TelegramForbiddenError:

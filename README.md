@@ -2,9 +2,9 @@
 
 # HoYoLAB Activity Tracker Bot
 
-A Telegram bot for Genshin Impact profile subscriptions and daily reset reminders. It uses long polling and works in private chats.
+A private-chat Telegram bot for Genshin Impact, Honkai: Star Rail and Zenless Zone Zero. It uses long polling and supports English and Russian.
 
-**HoYoLAB access as of December 19, 2026.** The game record card returned `10001 / Please login` to a guest, and Battle Chronicle displayed a login form. You can manage subscriptions and receive reminders, but the bot cannot currently retrieve a player's active-day count or determine daily activity. `/add` saves an unverified reference. `/check` reports `SOURCE_UNAVAILABLE`. History stays empty until the bot can collect verified observations. The app uses no HoYoLAB credentials or simulated production data.
+**Statistics are optional and experimental.** Guest requests returned `10001 / Please login`. No credentials are required for subscriptions, personal UIDs or reminders. Authenticated checks use a session belonging to the operator. They are disabled by default. The integration has been tested with mock responses only. The publication delay is unknown, so a change in the count alone cannot confirm activity today.
 
 See the [research notes](docs/RESEARCH.md) for the findings and sources and the [architecture guide](docs/ARCHITECTURE.md) for how the bot interprets observations.
 
@@ -68,6 +68,8 @@ If your installation predates the menu, run `sudo bash install.sh` once from the
 | 7 | Restrict access by Telegram ID or open access to everyone |
 | 8 | Show the last 30 log entries |
 | 9 | Update from GitHub or an unpacked local release |
+| 10 | Configure or remove the operator's HoYoLAB session |
+| 11 | Set daily statistics checks in UTC or switch to manual checks only |
 | 0 | Exit |
 
 To keep the bot off after a reboot, select 2 and then 5. Changing the token or access settings restarts a running service. A stopped service stays stopped.
@@ -84,7 +86,24 @@ Users outside the list can still retrieve their own ID. The bot keeps their subs
 
 For manual or Docker installations, set `ALLOWED_TELEGRAM_IDS=[123456789,987654321]` in `.env`, then restart the app or recreate the container. An empty list `[]` restricts everyone to ID lookup. Remove the setting to allow all users.
 
+## Games and optional statistics
+
+Choose **Games** to show or hide each game independently. Hiding a game removes its subscriptions from your view and pauses your scheduled checks. It keeps existing data and does not change reset reminders. Other permitted subscribers can still check a shared profile. To unsubscribe, show the game again and use **Remove profile**.
+
+Choose **Add profile → game** and send a HoYoLAB ID or profile link. Add the same account once per desired game. You can also use `/add genshin 123`, `/add hsr 123`, or `/add zzz 123`. For compatibility, `/add 123` selects Genshin Impact. Each game counts toward the subscription limit. Adding a profile does not make a network request.
+
+### Operator configuration
+
+1. Review the [access requirements](docs/HOYOLAB_AUTH.md) and obtain permission for automated access. Use only a dedicated account you own. Never provide a player's session or send secrets to Telegram. Limit Telegram access in `sudo hoyoctl` → 7 before enabling.
+2. On Ubuntu, open **10 → 1**. Confirm that you have permission and enter the existing session fields `ltuid_v2`, `ltoken_v2` and optionally `ltmid_v2` at the hidden prompts. This imports an existing session without requesting a password or performing a login. The installer stores the JSON file at `/etc/hoyolab-tracker/hoyolab.json` with owner-only permissions and supplies it to the service using systemd credentials. **10 → 2** disables authentication and clears the local copy. Revoke the session separately with the issuer if needed.
+3. In Telegram select **My profiles → profile → Update** for the first check. Only explicitly public cards with a recognized counter are accepted. An expired session, challenge or unexpected response can suspend requests. Check the service log, resolve the cause and restart the service. No automatic login or session renewal is attempted.
+4. **Manual only is the default.** To enable a global schedule, use **11** and enter daily UTC times such as `02:50,03:10`. Type `off` to remove it. Only explicit checks and scheduled runs can request statistics. Startup, reminders, history and menus do not poll HoYoLAB. Cache TTL and backoff may suppress a request. One successful card response serves the requested games of the same account in a scheduled run.
+
+For a manual installation, point `HOYOLAB_SESSION_FILE` at a private JSON file outside the repository. Use string values for the same fields as above. Set `HOYOLAB_AUTH_ENABLED=true` only after obtaining permission. In Docker mount that file read-only at a path accessible to UID 10001 and use the container path. Never put session contents in .env or in the image.
+
 ## Daily reset reminders
+
+One personal reminder schedule covers the selected region across games. It does not trigger a statistics check.
 
 Use `/server` to choose a game server. The default is Europe. Each server resets at **04:00 server time**. Changing regions preserves your reminder lead time and recalculates the next delivery. This choice applies only to reminders. A tracked profile's server must come from its game statistics.
 
@@ -110,7 +129,8 @@ Reminders are off by default. Each user has a separate schedule that survives re
 
 | Setting | Purpose |
 |---|---|
-| `CHECK_INTERVAL_MINUTES` | Interval between scheduled checks |
+| `STATS_CHECK_TIMES_UTC` | Comma-separated daily UTC times. Empty means manual only. The old CHECK_INTERVAL_MINUTES option is ignored. |
+| `STATS_STALE_MINUTES` | Freshness window for current-day readings, default 60 minutes |
 | `CACHE_TTL_SECONDS` | Cache lifetime |
 | `REQUEST_TIMEOUT_SECONDS` | Timeout for a single check |
 | `MAX_CONCURRENT_REQUESTS` | Maximum simultaneous checks |
@@ -144,7 +164,7 @@ Logs appear in the terminal. Press Ctrl+C to stop the bot. After updating, run `
 
 ## Using the Telegram menu
 
-Send `/start` once. Use **English / Русский** to choose your language. English is the default. The bot remembers your choice for menus and reminders. Select **My UID → Save UID** and send your 9- or 10-digit Genshin Impact UID. It appears on your personal menu until you change or remove it. This manually entered value is separate from the HoYoLAB ID and cannot verify a profile or unlock statistics.
+Send `/start` once. Use **English / Русский** to choose your language. English is the default. Choose **My UID → game → Save UID** to save an individual 9- or 10-digit UID per game. Existing UIDs migrate to Genshin Impact. A manually entered UID is a personal reference only. The statistics provider requires a HoYoLAB profile.
 
 Use **My profiles** to choose a subscription, then **Update** to check it. All settings are available through buttons. When prompted, send a profile reference, UID, custom time, or time zone as a regular message. The commands below remain available as shortcuts.
 
@@ -153,6 +173,7 @@ Use **My profiles** to choose a subscription, then **Update** to check it. All s
 | Command | Action |
 |---|---|
 | `/start`, `/help` | Open the menu or read the help and limitations |
+| `/games` | Show or hide individual games |
 | `/notify` | Configure daily reset reminders |
 | `/server` | Choose a server for reminders |
 | `/timezone` | Set your display time zone |

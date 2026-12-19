@@ -22,3 +22,9 @@ The pages tested did not establish a way for guests to retrieve the count. This 
 | TW, HK, MO | +8 | 20:00 the previous day |
 
 The server reset time alone does not establish when the statistics update.
+
+## Additional game support
+
+The international regions and 04:00 server reset are also used for Honkai: Star Rail ([time zones](https://honkai.gg/server-time-notification/), [daily reset](https://esports.gg/news/honkai-star-rail/what-time-does-the-honkai-star-rail-daily-reset-happen/)) and Zenless Zone Zero ([reset schedule](https://zzz.senpailife.com/schedule/), [regional identifiers](https://playaware.gg/guides/zzz-uid)). These are secondary sources. The implementation uses the same fixed offsets for the four supported regions across all three games.
+
+The record card schema and region identifiers were checked against [genshin.py 1.7.32](https://pypi.org/project/genshin/1.7.32/). Its card model maps game IDs 2, 6 and 8 to Genshin Impact, Honkai: Star Rail and Zenless Zone Zero and reads the first metric as days active. The tracker additionally requires an explicit English active-day label and a public role. Successful authenticated responses, label variants and publication latency have not been verified live. The library was inspected only during development. Production uses a single HTTPX request to the observed card endpoint.

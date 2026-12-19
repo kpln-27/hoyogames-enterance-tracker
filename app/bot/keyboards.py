@@ -19,11 +19,19 @@ def buttons(*pairs):
     return rows(*[(pair,) for pair in pairs])
 
 
-def menu():
+def menu(visible=True):
+    groups = (
+        [
+            (("My profiles", "list"), ("Add profile", "add")),
+            (("Check activity", "check"), ("Activity history", "history")),
+            (("My UID", "uid"), ("Remove profile", "remove")),
+        ]
+        if visible
+        else []
+    )
     return rows(
-        (("My profiles", "list"), ("Add profile", "add")),
-        (("Check activity", "check"), ("Activity history", "history")),
-        (("My UID", "uid"), ("Remove profile", "remove")),
+        *groups,
+        (("Games", "games"),),
         (("🌐 Choose server", "server"), ("Time zone", "timezone")),
         (("🔔 Reset reminders", "notify"),),
         (("English / Русский", "language"), ("Help", "help")),

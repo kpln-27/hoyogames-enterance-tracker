@@ -10,6 +10,7 @@ from app.services.profiles import Profiles
 
 
 class Fake(HoyolabProvider):
+    enabled = True
     calls = 0
     error = None
 

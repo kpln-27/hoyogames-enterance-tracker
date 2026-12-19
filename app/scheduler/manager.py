@@ -3,6 +3,8 @@ from datetime import UTC, datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from app.core.schedule import check_times
+
 from .jobs import sweep
 from .reminders import deliver
 
@@ -18,15 +20,21 @@ async def run(collector):
 
 def schedule(collector, bot=None):
     scheduler = AsyncIOScheduler(timezone=UTC)
-    scheduler.add_job(
-        run,
-        "interval",
-        minutes=collector.settings.check_interval_minutes,
-        args=[collector],
-        next_run_time=datetime.now(UTC),
-        coalesce=True,
-        max_instances=1,
-    )
+    if collector.settings.hoyolab_auth_enabled:
+        for clock in check_times(collector.settings.stats_check_times_utc):
+            hour, minute = map(int, clock.split(":"))
+            scheduler.add_job(
+                run,
+                "cron",
+                hour=hour,
+                minute=minute,
+                second=0,
+                id="stats-" + clock,
+                args=[collector],
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=30,
+            )
     if bot is not None:
         scheduler.add_job(
             deliver,

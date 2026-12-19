@@ -18,7 +18,7 @@ LABEL = {
 
 
 def title(p):
-    return f"#{p.id} · {p.nickname or 'HoYoLAB ' + p.hoyolab_id}"[:60]
+    return f"#{p.id} · {p.game} · {p.nickname or 'HoYoLAB ' + p.hoyolab_id}"[:60]
 
 
 def render(report, zone):

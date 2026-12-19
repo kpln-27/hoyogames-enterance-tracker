@@ -8,6 +8,7 @@ from app.bot.router import dispatcher
 from app.config import Settings
 from app.database.engine import database
 from app.logging import configure
+from app.providers.hoyolab.auth import load_session
 from app.providers.hoyolab.provider import HoyolabProvider
 from app.scheduler.manager import schedule, shutdown
 from app.services.collection import Collector
@@ -24,7 +25,7 @@ async def main():
     async with Bot(token, default=DefaultBotProperties(parse_mode="HTML")) as bot:
         engine, sessions = database(cfg.database_url)
         try:
-            collector = Collector(sessions, HoyolabProvider(), cfg)
+            collector = Collector(sessions, HoyolabProvider(load_session(cfg)), cfg)
             dp = dispatcher()
             scheduler = schedule(collector, bot)
             try:

@@ -1,4 +1,5 @@
 .env
+hoyolab.json
 .venv/
 __pycache__/
 *.egg-info/

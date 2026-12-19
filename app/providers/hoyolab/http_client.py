@@ -1,4 +1,4 @@
-"""Explicit diagnostic only. No cookie persistence or redirect following."""
+"""Use one fixed endpoint and never follow redirects."""
 
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -25,7 +25,7 @@ def retry_seconds(value):
         return 0
 
 
-async def card(uid, timeout=30, transport=None):
+async def card(uid, timeout=30, transport=None, *, session=None):
     try:
         async with httpx.AsyncClient(
             trust_env=False,
@@ -33,12 +33,17 @@ async def card(uid, timeout=30, transport=None):
             timeout=timeout,
             transport=transport,
         ) as client:
-            response = await client.get(CARD, params={"uid": profile_id(uid)})
+            headers = {"x-rpc-language": "en-us"}
+            if session is not None:
+                headers["Cookie"] = session.get_secret_value()
+            response = await client.get(
+                CARD, params={"uid": profile_id(uid)}, headers=headers
+            )
             if response.status_code != 200:
                 raise SourceError(
                     code=str(response.status_code),
                     retry_after=retry_seconds(response.headers.get("Retry-After")),
                 )
             return response.content
-    except httpx.HTTPError as e:
-        raise SourceError(code="network") from e
+    except httpx.HTTPError:
+        raise SourceError(code="network") from None

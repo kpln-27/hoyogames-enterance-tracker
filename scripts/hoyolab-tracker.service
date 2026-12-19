@@ -11,6 +11,7 @@ StateDirectory=hoyolab-tracker
 StateDirectoryMode=0700
 WorkingDirectory=/opt/hoyolab-tracker
 EnvironmentFile=/etc/hoyolab-tracker.env
+LoadCredential=hoyolab.json:/etc/hoyolab-tracker/hoyolab.json
 Environment=DATABASE_URL=sqlite+aiosqlite:////var/lib/hoyolab-tracker/tracker.db
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=PYTHONUNBUFFERED=1

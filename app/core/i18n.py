@@ -9,6 +9,17 @@ def tr(text, **fields):
 
 
 RU = {
+    "Choose a game for your UID.": "Выберите игру для сохранения UID.",
+    "Choose a game.": "Выберите игру.",
+    "Send a HoYoLAB profile URL or a numeric HoYoLAB ID.": "Отправьте ссылку на профиль HoYoLAB или числовой ID HoYoLAB.",
+    "Choose a supported game.": "Выберите поддерживаемую игру.",
+    "Games": "Игры",
+    "Hide": "Скрыть",
+    "Show": "Показать",
+    "Choose which games to show. Hiding a game pauses your scheduled checks and keeps saved data. Reset reminders are separate.": "Выберите отображаемые игры. Скрытие приостанавливает ваши проверки по расписанию и сохраняет данные. Напоминания о сбросе настраиваются отдельно.",
+    "Enable this game in Games first.": "Сначала включите эту игру в разделе «Игры».",
+    "No request sent. Select Update to check statistics.": "Запрос не отправлен. Для проверки статистики нажмите «Обновить».",
+    "HoYoLAB checks are disabled or suspended. Contact the administrator.": "Проверки HoYoLAB выключены или приостановлены. Обратитесь к администратору.",
     "Main menu": "Главное меню",
     "Cancel": "Отмена",
     "Back": "Назад",
