@@ -4,9 +4,11 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 from getpass import getpass
 from pathlib import Path
 
@@ -56,33 +58,39 @@ async def verify(token):
 def change_token(setup=False):
     previous = read_value("BOT_TOKEN")
     while True:
-        hint = "Enter — оставить прежний" if setup and previous else "Enter — отмена"
-        token = getpass(f"API-токен Telegram от @BotFather ({hint}): ")
+        hint = (
+            "Enter to keep the current token"
+            if setup and previous
+            else "Enter to cancel"
+        )
+        token = getpass(
+            f"Paste the Telegram bot token from @BotFather and press Enter (input is hidden, {hint}): "
+        )
         if not token:
             if not setup or not previous:
                 return False
             token = previous
         if not re.fullmatch(r"[0-9]+:[a-zA-Z0-9_-]+", token):
-            print("Неверный формат токена.")
+            print("Invalid token format.")
             continue
         try:
             username = asyncio.run(verify(token))
         except (TelegramUnauthorizedError, TelegramNotFound):
-            print("Telegram отклонил токен. Повторите ввод.")
+            print("Telegram rejected the token. Try again.")
             continue
         except Exception:  # noqa: BLE001 - never display token or request URL
-            print("Не удалось проверить токен через Telegram. Настройки не изменены.")
+            print("Could not verify the token with Telegram. Settings are unchanged.")
             return False
-        print(f"Telegram подтвердил бота @{username}.")
+        print(f"Telegram verified @{username}.")
         if (
             previous
             and token.partition(":")[0] != previous.partition(":")[0]
             and input(
-                "Выбран другой бот. Использовать для него прежнюю базу и подписки? [да/нет] "
+                "This token belongs to another bot. Reuse the current database and subscriptions? [yes/no] "
             )
             .strip()
             .lower()
-            != "да"
+            != "yes"
         ):
             return False
         save("BOT_TOKEN", token)
@@ -99,39 +107,46 @@ def parse_ids(value):
 def access_label():
     value = read_value(ACCESS)
     if value is None:
-        return "все пользователи"
+        return "Everyone"
     try:
         ids = json.loads(value)
         if not isinstance(ids, list) or any(type(i) is not int or i <= 0 for i in ids):
             raise ValueError
     except ValueError:
-        return "ошибка в списке ID, задайте его заново"
-    return "только ID " + ", ".join(map(str, ids)) if ids else "закрыт для всех"
+        return "Invalid ID list. Enter the list again."
+    return "Allowed IDs: " + ", ".join(map(str, ids)) if ids else "No users allowed"
 
 
 def access():
-    print("1 — Разрешить только указанным ID\n2 — Открыть всем\n0 — Назад")
-    action = input("Выбор: ").strip()
+    print(
+        frame(
+            "Access control",
+            ["1  Allow selected IDs only", "2  Allow everyone", "0  Back"],
+        )
+    )
+    action = input("Choose an option: ").strip()
     if action == "1":
-        print("Пользователь может узнать свой ID командой /id в личном чате с ботом.")
+        print(
+            "Users can send /id in a private chat with the bot to find their Telegram ID."
+        )
         value = input(
-            "Новый полный список ID через пробел или запятую (Enter — отмена): "
+            "Enter all allowed IDs separated by spaces or commas (Enter to cancel): "
         )
         if not value.strip():
             return False
         try:
             ids = parse_ids(value)
         except ValueError:
-            print("Нужны положительные числовые Telegram ID. Список не изменён.")
+            print("Use positive numeric Telegram IDs. The list is unchanged.")
             return False
-        print("Останутся только ID " + ", ".join(map(str, ids)))
+        print("Only these IDs will have access: " + ", ".join(map(str, ids)))
         setting = json.dumps(ids, separators=(",", ":"))
     elif action == "2":
-        print("Все пользователи получат доступ.")
+        print("All users will have access.")
         setting = None
     else:
         return False
-    if input("Применить? [да/нет] ").strip().lower() != "да":
+    if input("Apply changes? [yes/no] ").strip().lower() != "yes":
         return False
     save(ACCESS, setting)
     return True
@@ -148,52 +163,141 @@ def status(query):
     )
 
 
+def frame(title, items):
+    width = max(24, min(56, shutil.get_terminal_size().columns - 5))
+    rule = "─" * (width + 2)
+    lines = ["┌" + rule + "┐", "│ " + title.center(width) + " │", "├" + rule + "┤"]
+    for item in items:
+        if not item:
+            lines.append("├" + rule + "┤")
+            continue
+        lines.extend(
+            "│ " + line.ljust(width) + " │" for line in textwrap.wrap(item, width)
+        )
+    return "\n".join([*lines, "└" + rule + "┘"])
+
+
+REPOSITORY = "https://github.com/kpln-27/hoyogames-enterance-tracker.git"
+
+
+def update():
+    print(
+        frame(
+            "Update",
+            [
+                "1  Download main from GitHub",
+                "2  Use a local release directory",
+                "0  Back",
+            ],
+        )
+    )
+    option = input("Choose an option: ").strip()
+    if option not in ("1", "2"):
+        return
+    with tempfile.TemporaryDirectory(prefix="hoyo-update-") as temp:
+        if option == "1":
+            if not shutil.which("git"):
+                print("Install Git or use a local release directory.")
+                return
+            source = Path(temp) / "release"
+            subprocess.run(
+                [
+                    "git",
+                    "clone",
+                    "--depth",
+                    "1",
+                    "--branch",
+                    "main",
+                    REPOSITORY,
+                    str(source),
+                ],
+                check=True,
+            )
+            revision = subprocess.check_output(
+                ["git", "-C", str(source), "rev-parse", "HEAD"], text=True
+            ).strip()
+            print(f"Source: {REPOSITORY} at {revision}")
+        else:
+            location = input("Absolute path to the unpacked release: ").strip()
+            if not Path(location).is_absolute():
+                return
+            source = Path(location).resolve()
+            print(f"Source: {source}")
+        installer = source / "install.sh"
+        if not installer.is_file() or "--update" not in installer.read_text(
+            encoding="utf-8"
+        ):
+            print("This release does not support in-place updates.")
+            return
+        if (
+            input("Run this trusted release as root? [yes/no] ").strip().lower()
+            != "yes"
+        ):
+            return
+        subprocess.run(
+            ["/bin/bash", str(installer), "--update"], check=True, cwd=source
+        )
+        raise SystemExit(0)
+
+
 def menu():
     actions = {"1": "start", "2": "stop", "3": "restart", "4": "enable", "5": "disable"}
     while True:
         print(
-            "\nHoYoLAB Tracker  •  "
-            + ("работает" if status("is-active") else "не работает")
+            frame(
+                "HoYoLAB Tracker",
+                [
+                    "Service: " + ("Running" if status("is-active") else "Stopped"),
+                    "Start at boot: "
+                    + ("Enabled" if status("is-enabled") else "Disabled"),
+                    "Access: " + access_label(),
+                    "",
+                    "1  Start service",
+                    "2  Stop service",
+                    "3  Restart service",
+                    "4  Enable startup at boot",
+                    "5  Disable startup at boot",
+                    "",
+                    "6  Change Telegram bot token",
+                    "7  Manage access by Telegram ID",
+                    "8  View recent logs",
+                    "9  Update",
+                    "",
+                    "0  Exit",
+                ],
+            )
         )
-        print("Автозапуск " + ("включён" if status("is-enabled") else "выключен"))
-        print("Доступ — " + access_label())
-        print("""1  Запустить          2  Остановить
-3  Перезапустить
-4  Включить автозапуск
-5  Выключить автозапуск
-6  Сменить токен Telegram
-7  Настроить доступ по Telegram ID
-8  Показать последние 30 записей журнала
-0  Выход""")
-        option = input("Выбор: ").strip()
+        option = input("Choose an option: ").strip()
         try:
             if option == "0":
                 return
             if option in actions:
                 control(actions[option])
+            elif option == "9":
+                update()
             elif option == "8":
                 subprocess.run(
                     ["journalctl", "--no-pager", "-u", UNIT, "-n", "30"], check=True
                 )
             elif option in ("6", "7"):
                 if (change_token if option == "6" else access)():
-                    print("Настройки сохранены. Применяю к работающей службе.")
+                    print("Settings saved. Applying changes if the service is running.")
                     control("try-restart")
             else:
-                print("Выберите пункт меню.")
-        except subprocess.CalledProcessError:
-            print("Команда завершилась с ошибкой. Проверьте журнал службы.")
+                print("Select an option from the menu.")
+        except (subprocess.CalledProcessError, OSError, UnicodeError):
+            print("Command failed. Check the service logs.")
 
 
 def main():
     if os.geteuid() != 0:
-        raise SystemExit("Выполните sudo hoyoctl")
+        raise SystemExit("Run sudo hoyoctl")
     if not sys.stdin.isatty():
-        raise SystemExit("Откройте меню в интерактивном терминале.")
+        raise SystemExit("Open this menu in an interactive terminal.")
     try:
         if sys.argv[1:] == ["--setup"]:
             if not change_token(setup=True):
-                raise SystemExit("Установка прервана.")
+                raise SystemExit("Installation canceled.")
         else:
             menu()
     except (KeyboardInterrupt, EOFError):

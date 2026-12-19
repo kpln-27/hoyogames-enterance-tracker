@@ -18,7 +18,7 @@ async def main():
     cfg = Settings()
     token = cfg.bot_token.get_secret_value()
     if not token:
-        raise SystemExit("Укажите BOT_TOKEN в .env")
+        raise SystemExit("Set BOT_TOKEN in the environment or .env file.")
     configure(cfg.log_level, token)
     ZoneInfo(cfg.display_timezone)
     async with Bot(token, default=DefaultBotProperties(parse_mode="HTML")) as bot:

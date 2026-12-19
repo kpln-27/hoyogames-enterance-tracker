@@ -13,7 +13,9 @@ async def sweep(collector):
             try:
                 await collector.collect(pid)
             except Exception as exc:  # noqa: BLE001 - isolate independent requests
-                logging.getLogger(__name__).error("Ошибка сбора %s", type(exc).__name__)
+                logging.getLogger(__name__).error(
+                    "Collection failed: %s", type(exc).__name__
+                )
 
     await asyncio.gather(
         *(worker() for _ in range(collector.settings.max_concurrent_requests))

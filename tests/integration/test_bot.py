@@ -14,9 +14,9 @@ async def test_dialog(service, monkeypatch):
     async with Bot("123:test") as bot:
         send = AsyncMock(return_value=True)
         monkeypatch.setattr(bot.session, "make_request", send)
-        user = {"id": 7, "first_name": "Тест", "is_bot": False}
+        user = {"id": 7, "first_name": "Test", "is_bot": False}
 
-        async def feed(text):
+        async def feed(text, *, button=False):
             message = {
                 "chat": {"type": "private", "id": 7},
                 "from": user,
@@ -26,7 +26,7 @@ async def test_dialog(service, monkeypatch):
             }
             payload = (
                 {"message": message}
-                if ":" not in text or text[0].isdigit()
+                if not button and (":" not in text or text[0].isdigit())
                 else {
                     "callback_query": {
                         "from": user,
@@ -46,27 +46,44 @@ async def test_dialog(service, monkeypatch):
             return send.call_args.args[1].text
 
         assert "Genshin" in await feed("/start")
-        assert "выключены" in await feed("/notify")
+        assert "Select a language" in await feed("language", button=True)
+        assert "Выберите сервер" in await feed("language:ru")
+        assert (
+            "Мои профили"
+            in send.call_args.args[1].reply_markup.inline_keyboard[0][0].text
+        )
+        assert "Напоминания выключены" in await feed("notify", button=True)
+        assert "UID пока" in await feed("uid", button=True)
+        assert "Введите" in await feed("uid:edit")
+        assert "Введите" in await feed("bad")
+        assert "700123456" in await feed("700123456")
+        assert "700123456" in await feed("start", button=True)
+        assert "700123456" in await feed("language:en")
+        assert "Forget" in await feed("uid:forget")
+        assert "No UID saved" in await feed("uid:confirm")
+        assert "IANA" in await feed("customzone", button=True)
+        assert "Asia/Tokyo" in await feed("Asia/Tokyo")
+        assert "Reminders are off" in await feed("/notify")
         assert "03:30" in await feed("notify:30")
-        assert "сервер" in await feed("/server")
+        assert "Choose a server" in await feed("/server")
         assert "UTC+8" in await feed("server:Asia")
         assert "Asia/Tokyo" in await feed("timezone:Asia/Tokyo")
         assert "UTC-5" in await feed("server:America")
-        assert "Введите" in await feed("notify:custom")
-        assert "Выберите" in await feed("04:00")
+        assert "Enter the time" in await feed("notify:custom")
+        assert "Choose a different time" in await feed("04:00")
         assert "03:25" in await feed("03:25")
-        assert "выключены" in await feed("notify:off")
-        assert "ссылку" in await feed("/add")
-        assert "сохранена" in await feed("123")
-        assert "Выберите" in await feed("/list")
-        assert "Активных дней" in await feed("check:1")
+        assert "Reminders are off" in await feed("notify:off")
+        assert "profile URL" in await feed("/add")
+        assert "Subscription saved" in await feed("123")
+        assert "Choose a profile" in await feed("/list")
+        assert "Active days" in await feed("check:1")
         assert "🟡" in await feed("history:1:30")
-        assert "Удалить" in await feed("/remove 1")
-        assert "удалена" in await feed("confirm:1")
+        assert "Remove subscription" in await feed("/remove 1")
+        assert "Subscription removed" in await feed("confirm:1")
         service.collector.settings.allowed_telegram_ids = frozenset({8})
-        assert "Доступ ограничен" in await feed("/add 123")
-        assert "Доступ ограничен" in await feed("notify:30")
+        assert "Access restricted" in await feed("/add 123")
+        assert "Access restricted" in await feed("notify:30")
         assert "7" in await feed("/id")
         assert not await service.list(7)
         service.collector.settings.allowed_telegram_ids = frozenset({7})
-        assert "сохранена" in await feed("/add 123")
+        assert "Subscription saved" in await feed("/add 123")

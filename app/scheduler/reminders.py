@@ -8,9 +8,10 @@ from aiogram.exceptions import (
     TelegramRetryAfter,
 )
 
+from app.core.i18n import RU
 from app.database.models import now
 from app.database.repositories import reminders
-from app.services.reminders import LABELS, SERVERS, local, next_due
+from app.services.reminders import SERVERS, local, next_due
 
 
 async def deliver(collector, bot):
@@ -22,7 +23,7 @@ async def deliver(collector, bot):
             and now() < collector.telegram_pause
         ):
             return
-        for item, preference, timezone in await reminders.pending(
+        for item, preference, timezone, lang in await reminders.pending(
             collector.sessions, now()
         ):
             stamp = now()
@@ -37,7 +38,10 @@ async def deliver(collector, bot):
                 await reminders.advance(collector.sessions, item, following)
                 continue
             zone = timezone or collector.settings.display_timezone
-            text = f"🔔 Genshin Impact · {LABELS[server]}\nИгровые сутки сменятся в 04:00 (UTC{SERVERS[server]:+d}) — {local(reset, zone)} ({zone})."
+            label = "Daily reset is at 04:00"
+            if lang == "ru":
+                label = RU[label]
+            text = f"🔔 Genshin Impact · {server}\n{label} (UTC{SERVERS[server]:+d}) — {local(reset, zone)} ({zone})."
             try:
                 await bot.send_message(item.telegram_id, text)
             except TelegramForbiddenError:
@@ -50,7 +54,7 @@ async def deliver(collector, bot):
                 break
             except TelegramAPIError as exc:
                 logging.getLogger(__name__).warning(
-                    "Ошибка уведомления %s", type(exc).__name__
+                    "Reminder delivery failed: %s", type(exc).__name__
                 )
                 continue
             await reminders.advance(collector.sessions, item, following)

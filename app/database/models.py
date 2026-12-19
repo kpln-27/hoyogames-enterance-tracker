@@ -27,6 +27,8 @@ class ServerPreference(Base):
     telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     server: Mapped[str]
     timezone: Mapped[str | None]
+    saved_uid: Mapped[str | None]
+    language: Mapped[str | None]
 
 
 class Reminder(Base):

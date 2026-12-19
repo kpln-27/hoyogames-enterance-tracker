@@ -1,31 +1,41 @@
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from app.core.i18n import tr
 
-def buttons(*pairs):
+
+def rows(*groups):
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text=text, callback_data=data)]
-            for text, data in pairs
+            [
+                InlineKeyboardButton(text=tr(text), callback_data=data)
+                for text, data in group
+            ]
+            for group in groups
         ]
     )
 
 
-menu = buttons(
-    ("Проверить активность", "check"),
-    ("Добавить профиль", "add"),
-    ("Мои профили", "list"),
-    ("История активности", "history"),
-    ("🌐 Выбрать сервер", "server"),
-    ("🔔 Напоминания о сбросе", "notify"),
-    ("Удалить профиль", "remove"),
-)
+def buttons(*pairs):
+    return rows(*[(pair,) for pair in pairs])
+
+
+def menu():
+    return rows(
+        (("My profiles", "list"), ("Add profile", "add")),
+        (("Check activity", "check"), ("Activity history", "history")),
+        (("My UID", "uid"), ("Remove profile", "remove")),
+        (("🌐 Choose server", "server"), ("Time zone", "timezone")),
+        (("🔔 Reset reminders", "notify"),),
+        (("English / Русский", "language"), ("Help", "help")),
+        (("Telegram ID", "identity"),),
+    )
 
 
 def actions(pid):
     return buttons(
-        ("Проверить активность", f"check:{pid}"),
-        ("История за 7 дней", f"history:{pid}:7"),
-        ("История за 30 дней", f"history:{pid}:30"),
-        ("Удалить профиль", f"remove:{pid}"),
-        ("Главное меню", "start"),
+        ("Update", f"check:{pid}"),
+        ("7-day history", f"history:{pid}:7"),
+        ("30-day history", f"history:{pid}:30"),
+        ("Remove profile", f"remove:{pid}"),
+        ("Main menu", "start"),
     )

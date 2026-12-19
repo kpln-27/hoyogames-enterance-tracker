@@ -2,8 +2,8 @@ from aiogram.fsm.state import State, StatesGroup
 
 from app.bot.keyboards import buttons
 from app.core.exceptions import InputError
+from app.core.i18n import tr
 from app.services.reminders import (
-    LABELS,
     SERVERS,
     change_zone,
     choose_server,
@@ -15,25 +15,27 @@ from app.services.reminders import (
 async def server_menu(message, tid, service, args, zone):
     if not args:
         return await message.answer(
-            "Выберите сервер для напоминаний. Ежедневный сброс в 04:00 по серверу. Интервал до сброса сохранится.",
+            tr(
+                "Choose a server for reminders. Daily reset is at 04:00 server time. Your reminder lead time will stay the same."
+            ),
             reply_markup=buttons(
                 *[
-                    (f"{name} · UTC{SERVERS[key]:+d}", f"server:{key}")
-                    for key, name in LABELS.items()
+                    (f"{key} · UTC{SERVERS[key]:+d}", f"server:{key}")
+                    for key in SERVERS
                 ],
-                ("Назад", "notify"),
+                ("Back", "notify"),
             ),
         )
     await choose_server(service.sessions, tid, " ".join(args))
     await message.answer(
-        await settings(service.sessions, tid, zone), reply_markup=options
+        await settings(service.sessions, tid, zone), reply_markup=options()
     )
 
 
 async def timezone_menu(message, tid, service, args, zone):
     if not args:
         return await message.answer(
-            f"Текущий часовой пояс — {zone}. Выберите вариант или отправьте /timezone и название зоны IANA, например /timezone Asia/Tokyo.",
+            tr("Current time zone: {zone}. Choose a time zone below.", zone=zone),
             reply_markup=buttons(
                 *[
                     (name, "timezone:" + name)
@@ -46,12 +48,13 @@ async def timezone_menu(message, tid, service, args, zone):
                         "America/Los_Angeles",
                     )
                 ],
-                ("Назад", "notify"),
+                ("Other time zone", "customzone"),
+                ("Back", "notify"),
             ),
         )
     await change_zone(service.sessions, tid, " ".join(args))
     await message.answer(
-        await settings(service.sessions, tid, zone), reply_markup=options
+        await settings(service.sessions, tid, zone), reply_markup=options()
     )
 
 
@@ -59,23 +62,24 @@ class Notify(StatesGroup):
     time = State()
 
 
-options = buttons(
-    ("🌐 Выбрать сервер", "server"),
-    ("Часовой пояс", "timezone"),
-    ("За 15 минут", "notify:15"),
-    ("За 30 минут", "notify:30"),
-    ("За 1 час", "notify:60"),
-    ("За 2 часа", "notify:120"),
-    ("Указать время", "notify:custom"),
-    ("Выключить", "notify:off"),
-    ("Главное меню", "start"),
-)
+def options():
+    return buttons(
+        ("🌐 Choose server", "server"),
+        ("Time zone", "timezone"),
+        ("15 minutes before reset", "notify:15"),
+        ("30 minutes before reset", "notify:30"),
+        ("1 hour before reset", "notify:60"),
+        ("2 hours before reset", "notify:120"),
+        ("Set custom time", "notify:custom"),
+        ("Turn off reminders", "notify:off"),
+        ("Main menu", "start"),
+    )
 
 
 async def notify(message, tid, service, state, args, zone, manual=False):
     choice = None
     if len(args) > 1:
-        raise InputError("Откройте настройки через /notify.")
+        raise InputError("Use /notify to open reminder settings.")
     if args:
         arg = args[0]
         if manual or ":" in arg:
@@ -83,16 +87,18 @@ async def notify(message, tid, service, state, args, zone, manual=False):
         elif arg == "custom":
             await state.set_state(Notify.time)
             return await message.answer(
-                "Введите время выбранного сервера в формате ЧЧ:ММ. Например, 03:30 — за 30 минут до сброса.",
-                reply_markup=buttons(("Отмена", "notify")),
+                tr(
+                    "Enter the time on your selected server in HH:MM format. For example, 03:30 is 30 minutes before reset."
+                ),
+                reply_markup=buttons(("Cancel", "notify")),
             )
         elif arg == "off":
             choice = 0
         elif arg in ("15", "30", "60", "120"):
             choice = int(arg)
         else:
-            raise InputError("Используйте /notify, /notify 03:30 или /notify off.")
+            raise InputError("Use /notify, /notify 03:30 or /notify off.")
     await state.clear()
     await message.answer(
-        await settings(service.sessions, tid, zone, choice), reply_markup=options
+        await settings(service.sessions, tid, zone, choice), reply_markup=options()
     )

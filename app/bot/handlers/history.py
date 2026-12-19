@@ -5,7 +5,7 @@ from app.core.exceptions import InputError
 
 async def history(message, tid, service, pid, period):
     if period not in ("7", "30"):
-        raise InputError("Выберите период 7 или 30 дней.")
+        raise InputError("Choose 7 or 30 days.")
     await message.answer(
         msg.history(await service.report(tid, pid, int(period))),
         reply_markup=kb.actions(pid),

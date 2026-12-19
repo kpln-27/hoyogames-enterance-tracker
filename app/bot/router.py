@@ -12,10 +12,11 @@ from app.bot.handlers.history import history
 from app.bot.handlers.list import choose
 from app.bot.handlers.notify import Notify, notify, server_menu, timezone_menu
 from app.bot.handlers.remove import remove
-from app.bot.handlers.start import start
+from app.bot.handlers.start import languages, start, uid_menu
 from app.bot.middlewares import Guard
 from app.bot.states import Add
 from app.core.exceptions import InputError
+from app.core.i18n import tr
 from app.services.reminders import personal_zone
 
 
@@ -30,7 +31,12 @@ async def route(event, state, service, zone):
         head, *args = message.text.split()
         action = head[1:].split("@")[0].lower()
         if action in ("confirm", "list") and args:
-            raise InputError("Выберите профиль через /list.")
+            raise InputError("Choose a profile using /list.")
+    elif await state.get_state() == Add.uid.state:
+        return await uid_menu(message, tid, service, state, [], value=message.text)
+    elif await state.get_state() == Add.zone.state:
+        await timezone_menu(message, tid, service, [message.text.strip()], zone)
+        return await state.clear()
     elif await state.get_state() == Notify.time.state:
         return await notify(
             message, tid, service, state, [message.text.strip()], zone, manual=True
@@ -38,8 +44,22 @@ async def route(event, state, service, zone):
     elif await state.get_state() == Add.reference.state:
         return await add(message, tid, service, state, [message.text], zone)
     else:
-        return await start(message)
+        return await start(message, service, tid)
     await state.clear()
+    if action == "language":
+        return await languages(message, tid, service, args)
+    if action == "uid":
+        return await uid_menu(message, tid, service, state, args if callback else [])
+    if action == "identity":
+        return await message.answer(
+            tr("Your Telegram ID: <code>{tid}</code>", tid=tid), reply_markup=kb.menu()
+        )
+    if action == "customzone":
+        await state.set_state(Add.zone)
+        return await message.answer(
+            tr("Enter an IANA time zone, for example Asia/Tokyo."),
+            reply_markup=kb.buttons(("Cancel", "timezone")),
+        )
     if action == "timezone":
         return await timezone_menu(message, tid, service, args, zone)
     if action == "server":
@@ -49,7 +69,7 @@ async def route(event, state, service, zone):
     if action == "add":
         return await add(message, tid, service, state, args, zone)
     if action not in ("check", "list", "history", "remove", "confirm"):
-        return await start(message, action == "help")
+        return await start(message, service, tid, action == "help")
     if not args:
         return await choose(message, tid, service, action)
     if (
@@ -58,7 +78,7 @@ async def route(event, state, service, zone):
         or len(args[0]) > 18
         or len(args) > (2 if action == "history" else 1)
     ):
-        raise InputError("Укажите номер подписки из /list.")
+        raise InputError("Enter a subscription number from /list.")
     pid = int(args[0])
     if action == "list":
         p = await service.get(tid, pid)

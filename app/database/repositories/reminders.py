@@ -65,7 +65,12 @@ async def pending(sessions, stamp):
     async with sessions() as s:
         return (
             await s.execute(
-                select(Reminder, ServerPreference.server, ServerPreference.timezone)
+                select(
+                    Reminder,
+                    ServerPreference.server,
+                    ServerPreference.timezone,
+                    ServerPreference.language,
+                )
                 .outerjoin(
                     ServerPreference,
                     ServerPreference.telegram_id == Reminder.telegram_id,

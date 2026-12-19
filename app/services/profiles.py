@@ -26,7 +26,7 @@ class Profiles:
         for p in await self.list(tid):
             if p.id == pid:
                 return p
-        raise InputError("Подписка не найдена.")
+        raise InputError("Subscription not found.")
 
     async def add(self, tid, ref):
         info = await self.collector.provider.resolve_profile(ref)
@@ -35,7 +35,7 @@ class Profiles:
             p = await profiles.find(s, info)
             if p not in items:
                 if len(items) >= self.collector.settings.max_profiles_per_user:
-                    raise InputError("Достигнут лимит профилей.")
+                    raise InputError("You have reached the profile limit.")
                 user = await users.ensure(s, tid)
                 if not p:
                     p = Profile(
@@ -56,7 +56,7 @@ class Profiles:
     async def remove(self, tid, pid):
         async with self.write, self.collector.lock(pid), self.sessions.begin() as s:
             if not await subscriptions.unsubscribe(s, tid, pid):
-                raise InputError("Подписка не найдена.")
+                raise InputError("Subscription not found.")
 
     async def report(self, tid, pid, days=1, refresh=False):
         await self.get(tid, pid)

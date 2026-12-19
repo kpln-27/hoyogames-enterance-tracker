@@ -2,11 +2,11 @@
 
 # HoYoLAB Activity Tracker Bot
 
-A Telegram bot for Genshin Impact profile subscriptions and daily reset reminders. It uses long polling and works in private chats. The bot, installer, and administration menu currently use Russian.
+A Telegram bot for Genshin Impact profile subscriptions and daily reset reminders. It uses long polling and works in private chats.
 
-**HoYoLAB access as of December 19, 2026.** The game record card returned `10001 / Please login` to a guest, and Battle Chronicle displayed a login form. You can manage subscriptions and receive reminders, but the bot cannot currently retrieve a player's active-day count or determine daily activity. `/add` saves an unverified reference. `/check` reports `SOURCE_UNAVAILABLE` in Russian. History stays empty until the bot can collect verified observations. The app uses no HoYoLAB credentials or simulated production data.
+**HoYoLAB access as of December 19, 2026.** The game record card returned `10001 / Please login` to a guest, and Battle Chronicle displayed a login form. You can manage subscriptions and receive reminders, but the bot cannot currently retrieve a player's active-day count or determine daily activity. `/add` saves an unverified reference. `/check` reports `SOURCE_UNAVAILABLE`. History stays empty until the bot can collect verified observations. The app uses no HoYoLAB credentials or simulated production data.
 
-See the [research notes](docs/RESEARCH.md) for the findings and sources and the [architecture guide](docs/ARCHITECTURE.md) for how the bot interprets observations. Both documents are in Russian.
+See the [research notes](docs/RESEARCH.md) for the findings and sources and the [architecture guide](docs/ARCHITECTURE.md) for how the bot interprets observations.
 
 ## Quick start on Ubuntu
 
@@ -67,13 +67,18 @@ If your installation predates the menu, run `sudo bash install.sh` once from the
 | 6 | Enter a new token privately and verify it with Telegram |
 | 7 | Restrict access by Telegram ID or open access to everyone |
 | 8 | Show the last 30 log entries |
+| 9 | Update from GitHub or an unpacked local release |
 | 0 | Exit |
 
 To keep the bot off after a reboot, select 2 and then 5. Changing the token or access settings restarts a running service. A stopped service stays stopped.
 
+### Update
+
+Run `sudo hoyoctl` and choose **9 — Update**. Choose 1 to download the main branch from GitHub or 2 to supply an absolute path to a local release directory. Verify the source and commit before typing `yes`. The installer runs as root. Back up the database first. The update preserves the token, access list and boot settings. Only a running service restarts. A stopped service applies migrations on its next start. Reopen the menu after updating.
+
 ### Restrict access to selected users
 
-By default, anyone can use the bot in a private chat. Ask each user to send `/id` to the bot and share their numeric Telegram ID with you. Choose **7 → 1**, enter the full list of IDs separated by spaces or commas, and include your own ID. For example, enter `123456789, 987654321`. Confirm by typing the Russian word for yes shown in the prompt. Each update replaces the **entire list**. Choose **7 → 2** to reopen access to everyone.
+By default, anyone can use the bot in a private chat. Ask each user to send `/id` to the bot and share their numeric Telegram ID with you. Choose **7 → 1**, enter the full list of IDs separated by spaces or commas, and include your own ID. For example, enter `123456789, 987654321`. Type `yes` to confirm. Each update replaces the **entire list**. Choose **7 → 2** to reopen access to everyone.
 
 Users outside the list can still retrieve their own ID. The bot keeps their subscriptions and reminder settings but suspends notifications. A profile remains eligible for background checks if at least one permitted user subscribes to it. Only administrators with root access to the server can use the management menu.
 
@@ -136,6 +141,12 @@ python -m app.main
 ```
 
 Logs appear in the terminal. Press Ctrl+C to stop the bot. After updating, run `alembic upgrade head` again before starting the application.
+
+## Using the Telegram menu
+
+Send `/start` once. Use **English / Русский** to choose your language. English is the default. The bot remembers your choice for menus and reminders. Select **My UID → Save UID** and send your 9- or 10-digit Genshin Impact UID. It appears on your personal menu until you change or remove it. This manually entered value is separate from the HoYoLAB ID and cannot verify a profile or unlock statistics.
+
+Use **My profiles** to choose a subscription, then **Update** to check it. All settings are available through buttons. When prompted, send a profile reference, UID, custom time, or time zone as a regular message. The commands below remain available as shortcuts.
 
 ## Telegram commands
 

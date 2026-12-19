@@ -4,7 +4,7 @@ import logging
 def configure(level, token):
     class SafeFormatter(logging.Formatter):
         def format(self, record):
-            return super().format(record).replace(token, "[скрыто]")
+            return super().format(record).replace(token, "[redacted]")
 
     handler = logging.StreamHandler()
     handler.setFormatter(

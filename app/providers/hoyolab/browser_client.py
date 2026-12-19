@@ -9,7 +9,7 @@ from playwright.async_api import Error, async_playwright
 async def inspect_guest(uid):
 
     if not re.fullmatch("[1-9][0-9]{0,18}", uid):
-        raise SystemExit("Нужен ID HoYoLAB")
+        raise SystemExit("A HoYoLAB ID is required.")
     async with async_playwright() as pw:
         browser = await pw.chromium.launch()
         for url in [
@@ -78,7 +78,7 @@ async def inspect_guest(uid):
                     )[:10],
                 )
             except Error:
-                print("Ошибка браузера")
+                print("Browser error")
             finally:
                 await ctx.close()
         await browser.close()

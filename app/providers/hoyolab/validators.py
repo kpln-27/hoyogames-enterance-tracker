@@ -10,7 +10,7 @@ def profile_id(value: str) -> str:
     )
     if not match:
         raise InputError(
-            "Нужна ссылка вида https://www.hoyolab.com/accountCenter/postList?id=123 или числовой ID HoYoLAB."
+            "Send a profile URL such as https://www.hoyolab.com/accountCenter/postList?id=123 or a numeric HoYoLAB ID."
         )
     return match[1]
 

@@ -26,7 +26,7 @@ async def test_polling(tmp_path, monkeypatch):
     async def request(self, bot, method, timeout=None):
         methods.append(method.__api_method__)
         if method.__api_method__ == "getMe":
-            return User(id=123, is_bot=True, first_name="Тест", username="test_bot")
+            return User(id=123, is_bot=True, first_name="Test", username="test_bot")
         ready.set()
         await asyncio.sleep(30)
         return []

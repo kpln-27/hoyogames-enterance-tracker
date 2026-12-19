@@ -1,22 +1,24 @@
-# Проверка 19 декабря 2026
+# HoYoLAB guest access investigation
 
-Воспроизведение из корня после установки зависимостей probe и Chromium командой `python scripts/probe_hoyolab.py 103047195`. Пример ID взят из [публичной публикации](https://www.hoyolab.com/article/938012). Скрипт проверяет HTML, XHR/fetch и видимый текст в двух отдельных временных контекстах без входа. Ограничены домены, время ожидания после DOMContentLoaded составляет 6,5 с. Вывод содержит метаданные, код ответа приложения и признак строки active_day_number.
+## December 19, 2026
 
-* [Профиль](https://www.hoyolab.com/accountCenter/postList?id=103047195) отдал HTTP 200 и 7213 байт HTML без счётчика. JS загрузил публикации userPost и данные user/full с retcode 0. В тексте нет Days Active или Active Days.
-* В сетевом журнале обнаружен GET https://bbs-api-os.hoyolab.com/game_record/card/wapi/getGameRecordCard с единственным параметром uid, равным ID HoYoLAB из ссылки. Браузер получил HTTP 200, 54 байта, retcode 10001. Отдельный GET стандартной библиотекой Python без cookies тоже вернул 10001 и Please login. Финальный скрипт повторил результат через HTTPX (login_required). Наличие игрового UID для этого запроса не требовалось. Возможность поиска по игровому UID не установлена.
-* [Battle Chronicle](https://act.hoyolab.com/app/community-game-records-sea/index.html) отдал HTML без поля, запрос getUserFullInfo вернул -100, загружена страница входа, виден Log In. Совпадение active_day_number в mi18n на fastcdn относится к локализации. [Документация стороннего клиента](https://github.com/seriaati/genshin.py/blob/master/docs/battle_chronicle.md) также указывает требование входа для получения days_active.
+After installing the probe dependencies and Chromium, run `python scripts/probe_hoyolab.py 103047195` from the project root. The example ID comes from a [public HoYoLAB post](https://www.hoyolab.com/article/938012). The script examines HTML, XHR and fetch responses, and visible text in two separate temporary browser contexts without signing in. It restricts browser requests to selected domains and waits 6.5 seconds after DOMContentLoaded. The output includes response metadata, the application return code, and whether the response contains the string active_day_number.
 
-Доступный гостю способ не подтверждён на проверенных страницах. Это ограниченный эксперимент. Код 10001 ничего не доказывает о приватности или существовании конкретного игрока. Не удалось измерить задержку публикации, момент начисления дня и поведение кеша. Нет основания применять к этим данным гарантии точности. Приложение сохраняет ожидающую подписку и SOURCE_UNAVAILABLE без снимка. Повторять заведомо закрытый запрос в фоне отключено.
+* The [profile page](https://www.hoyolab.com/accountCenter/postList?id=103047195) returned HTTP 200 and 7,213 bytes of HTML without the counter. JavaScript loaded userPost and user/full data with retcode 0. The visible text contained neither Days Active nor Active Days.
+* The network log showed a GET request to [getGameRecordCard](https://bbs-api-os.hoyolab.com/game_record/card/wapi/getGameRecordCard) with a single uid parameter equal to the HoYoLAB ID from the profile link. The browser received HTTP 200, 54 bytes, and retcode 10001. A separate GET using the Python standard library without cookies also returned 10001 and Please login. The final HTTPX probe reproduced the login_required result. The observed request did not require a game UID. Lookup by game UID remains unverified.
+* [Battle Chronicle](https://act.hoyolab.com/app/community-game-records-sea/index.html) returned HTML without the field. The getUserFullInfo request returned -100. The browser loaded a login page and displayed Log In. The active_day_number match in the fastcdn mi18n resource was a translation key. The [third-party client documentation](https://github.com/seriaati/genshin.py/blob/master/docs/battle_chronicle.md) also describes a login requirement for accessing days_active.
 
-## Игровые сутки Genshin Impact
+The pages tested did not establish a way for guests to retrieve the count. This was a limited investigation. Code 10001 establishes neither the existence of the player nor their privacy settings. Publication delay, the time of the daily increment, and cache behavior could not be measured. The application stores a pending subscription and reports SOURCE_UNAVAILABLE without creating a snapshot. Background tasks avoid repeating the request that required authentication.
 
-[GameWith](https://gamewith.net/genshin-impact/article/show/24897) и [таблица регионов](https://genshin.mgame.gg/guides/servers) описывают ежедневный сброс в 04:00 фиксированного серверного времени. Использованы вторичные источники.
+## Genshin Impact game days
 
-|Регион|Смещение|UTC|
+[GameWith](https://gamewith.net/genshin-impact/article/show/24897) and the [regional server guide](https://genshin.mgame.gg/guides/servers) describe a daily reset at 04:00 in each server's fixed time zone. Both are secondary sources.
+
+| Region | UTC offset | Reset in UTC |
 |---|---|---|
-|America|−5|09:00|
-|Europe|+1|03:00|
-|Asia|+8|20:00 накануне|
-|TW, HK, MO|+8|20:00 накануне|
+| America | −5 | 09:00 |
+| Europe | +1 | 03:00 |
+| Asia | +8 | 20:00 the previous day |
+| TW, HK, MO | +8 | 20:00 the previous day |
 
-Сброс игровых суток сам по себе не подтверждает синхронное обновление статистики.
+The server reset time alone does not establish when the statistics update.

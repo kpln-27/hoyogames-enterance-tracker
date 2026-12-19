@@ -1,28 +1,32 @@
-# Архитектура
+# Architecture
 
-## Поток данных
+## Data flow
 
-1. Aiogram принимает текст и callback только в личном чате. Guard ограничивает частоту событий. FSM хранит только этап добавления в памяти. В callback передаётся внутренний номер профиля. Перед чтением и удалением сервис проверяет связь с Telegram ID отправителя. Текст профиля экранируется для HTML.
-2. Profiles разбирает ссылку через провайдера, атомарно создаёт подписку и вызывает Collector. При ошибке исходная подписка остаётся для последующих проверок. Результат локального разбора ссылки не подтверждает существование игрока.
-3. Collector проверяет наличие подписчиков, TTL и время следующей попытки. Блокировка на профиль объединяет одновременные обращения в одном процессе. Семафор ограничивает число проверок. Сетевой ввод-вывод вынесен за пределы транзакции записи. В одной транзакции фиксируются состояние профиля, журнал и при успехе снимок.
-4. Репозитории используют SQLAlchemy Async и SQLite с внешними ключами. Уникальны Telegram ID, пара игра и ID HoYoLAB, известная комбинация игры, сервера и UID, связь подписчика с профилем и момент снимка в пределах профиля. Одна подписка на игру и ID HoYoLAB соответствует одному персонажу. Выбор нескольких персонажей одного аккаунта потребует расширения ключа.
-5. APScheduler при старте и по интервалу перечитывает подписанные профили. Параллельные запуски задания исключены. Задержка при ошибке растёт от минуты до суток, фактическая следующая попытка зависит от расписания. Retry-After задаёт нижнюю границу, индивидуальный срок сохраняется в SQLite, общая пауза действует в процессе. При отказе в доступе повтор откладывается минимум на сутки. Для закрытого источника нет дополнительных запросов около сброса. При остановке приложение дожидается задания, закрывает движок и сессию бота.
+1. Aiogram accepts messages and button callbacks in private chats. Guard limits the rate of requests and checks the user's Telegram ID against the access list. Anyone can use `/id` to see their own ID. The bot keeps conversation state in memory. Button callbacks carry an internal profile number. Before reading or removing a subscription, the service checks that it belongs to the sender. The bot escapes profile text before rendering HTML.
+2. Profiles asks the provider to parse the reference, creates the subscription in a transaction, and calls Collector. The subscription survives a failed check so the bot can try again later. Parsing a link locally cannot establish whether the player exists.
+3. Collector checks for subscribers, cached results, and the next allowed attempt. A per-profile lock prevents concurrent checks within one process. A semaphore limits overall concurrency. Network requests run outside the write transaction. A single transaction updates the profile, records the attempt, and saves a snapshot on success.
+4. The repositories use asynchronous SQLAlchemy and SQLite with foreign keys enabled. Unique constraints cover Telegram IDs, game and HoYoLAB ID pairs, known game/server/UID combinations, user/profile subscriptions, and snapshot times per profile. Each game and HoYoLAB ID pair identifies a single character. Supporting multiple characters on the same account would require extending this key.
+5. APScheduler loads profiles with eligible subscribers at startup and on each scheduled sweep. Sweeps cannot overlap. After a temporary failure, the retry delay increases from one minute to one day. The schedule determines when the next eligible check runs. Retry-After sets a minimum delay. SQLite stores each profile's retry time, while a process-wide pause lasts only for the current process. Access denials delay retries by at least a day. No additional checks run near reset while guest access is unavailable. Shutdown waits for scheduled work to finish before closing the database engine and bot session.
 
-## Граница источника
+## Reminders and display time
 
-В production HoyolabProvider локально возвращает ошибку login_required на основе [проверки](RESEARCH.md). В журнале это попытка сбора без обращения к сети. Только отдельная диагностика использует HTTPX и Playwright. Клиент собирает URL из фиксированного адреса и числового параметра, запрещает все перенаправления. Парсер знает только проверенный отказ. Для браузера используются временные контексты без сохранённого состояния. При смене схемы успешный результат не предполагается.
+The reminder schedule is independent of profile checks. Each user can select a server and an IANA display time zone. Switching servers preserves the lead time and recalculates the next reminder. Changing the display time zone affects formatting only. The scheduler skips restricted users and reminders that are at least five minutes late or past the reset. The server selected for reminders does not establish a tracked profile's region.
 
-Для подключения источника реализуйте GameStatsProvider и передайте его Collector в app/main.py. Возвращайте фактический момент получения в UTC, проверенные идентификаторы, значения счётчика и стабильное обозначение источника. Отдельно подтвердите верхнюю границу задержки max_delay типа timedelta. Для новой игры добавьте в game_clock правила сброса и сопоставление серверов, в интерфейсе — выбор игры и провайдера. Сервис регистрации рассчитан на ссылки HoYoLAB. Сравнение наблюдений не зависит от конкретного клиента.
+## Provider behavior
 
-## Интерпретация
+Based on the [guest access investigation](RESEARCH.md), HoyolabProvider returns a local login_required error in production. The check log records the attempt without a network request. Only the diagnostic script uses HTTPX and Playwright. The HTTP client builds the URL from a fixed address and a numeric parameter and rejects redirects. The parser recognizes the observed login requirement and treats unknown responses as unavailable. Browser checks run in temporary contexts without saved sessions.
 
-В SQLite временные метки записаны как UTC без смещения. Дата игровых суток вычисляется после прибавления серверного смещения и вычитания четырёх часов. DISPLAY_TIMEZONE применяется при выводе.
+To connect a verified source, implement GameStatsProvider and pass it to Collector in app/main.py. Return the actual UTC retrieval time, verified identifiers, the counter value, and a stable source name. Independently establish the maximum publication delay and supply max_delay as a timedelta. To support another game, add server mappings and reset rules to game_clock and expose game and provider selection in the interface. Registration currently expects HoYoLAB references. The activity comparison algorithm is independent of the client.
 
-История группирует реальные снимки по игровым суткам. Для сравнения загружается также последнее значение до начала периода. Дни до создания профиля пропускаются. Если сервер неизвестен, календарь не строится. Первая точка сама по себе не даёт вывода.
+## Interpreting observations
 
-* 🟢 Прирост на единицу между двумя наблюдениями, когда даже с поправкой на максимальную задержку предыдущая точка уже внутри этих суток. Время обнаружения соответствует второму наблюдению. Без оценки задержки подтверждение отключено.
-* ⚪ Последнее значение совпало со значением за предыдущие сутки. Это описание наблюдений, вход мог ещё не отразиться.
-* 🟡 Неоднозначный рост через границу суток, разрыв без надёжной базы или отсутствие наблюдений.
-* 🔴 Ошибка провайдера, противоречие либо устаревшие данные. Уменьшение, несовместимые источники и невозможные скачки считаются противоречиями. Для текущего дня срок свежести равен двум интервалам опроса. При временной ошибке ранее подтверждённая активность сохраняется с предупреждением.
+SQLite timestamps represent UTC without a stored offset. The game day is the date after applying the server offset and subtracting four hours. DISPLAY_TIMEZONE provides the default display zone.
 
-Модель предполагает монотонный счётчик с начислением не более одного дня за игровые сутки. Это условие проверяется на тестовых последовательностях. Фактическое поведение HoYoLAB ещё предстоит подтвердить при наличии публичного источника.
+History groups snapshots by game day and loads the last reading before the requested period for comparison. It skips days before the profile was added. Without a known server, the bot cannot build a calendar. A single observation is insufficient to determine activity.
+
+* 🟢 Activity detected. The count increased by one between two observations. Even after subtracting the maximum publication delay, the earlier observation falls within the same game day. Detection time is the time of the second observation. Confirmation requires a verified delay bound.
+* ⚪ No activity detected. The latest count matches the previous day's value. A login may still be missing from the statistics.
+* 🟡 Insufficient data. The increase spans a reset, observations are missing, or there is no reliable baseline.
+* 🔴 Unavailable, inconsistent, or stale data. Decreases, incompatible sources, and impossible jumps indicate inconsistent statistics. For the current day, readings expire after two polling intervals. A temporary error leaves confirmed activity visible with a warning.
+
+The model assumes a nondecreasing counter that increases by at most one per game day. Tests exercise this assumption with synthetic observations. Actual HoYoLAB counter behavior still requires verification through a public source.

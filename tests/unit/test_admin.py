@@ -37,13 +37,13 @@ def test_menu(config, monkeypatch):
     commands = Mock()
     monkeypatch.setattr(admin, "control", commands)
     monkeypatch.setattr(
-        "builtins.input", Mock(side_effect=["7", "1", "42, 42 17", "да", "0"])
+        "builtins.input", Mock(side_effect=["7", "1", "42, 42 17", "yes", "0"])
     )
     admin.menu()
     commands.assert_called_once_with("try-restart")
     assert admin.read_value(admin.ACCESS) == "[17,42]"
     assert admin.read_value("BOT_TOKEN") == "123:old"
-    monkeypatch.setattr("builtins.input", Mock(side_effect=["2", "да"]))
+    monkeypatch.setattr("builtins.input", Mock(side_effect=["2", "yes"]))
     assert admin.access()
     assert Settings(_env_file=config).permits(999)
 
