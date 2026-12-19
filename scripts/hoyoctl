@@ -1,0 +1,4 @@
+#!/opt/hoyolab-tracker/venv/bin/python -I
+from app.admin import main
+
+main()
